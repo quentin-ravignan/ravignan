@@ -305,6 +305,11 @@ details.mill-d p{margin:6px 0 0;line-height:1.5}
 .tdb-legende{font-size:12px;margin:8px 0 0}.tdb-legende .rond{display:inline-block;width:11px;height:11px;border-radius:50%;margin:0 4px 0 10px;vertical-align:middle;border:2px solid var(--accent)}.tdb-legende .rond.plein{background:var(--accent);border-color:#fff;box-shadow:0 0 0 1px var(--accent)}
 .tdb-popup{font:13px/1.45 var(--font)}.tdb-popup .link{padding:0;margin-top:4px}
 @media (max-width:560px){.tdb-carte{height:320px}.tdb-grille{grid-template-columns:1fr}}
+.tuto{position:fixed;inset:0;z-index:200}
+.tuto-spot{position:fixed;border-radius:14px;box-shadow:0 0 0 9999px rgba(20,10,8,.62);transition:all .25s ease;pointer-events:none;outline:3px solid #e2b56b;outline-offset:2px}
+.tuto-bulle{position:fixed;background:var(--surface);color:var(--fg);border-radius:16px;padding:14px 16px;box-shadow:0 12px 40px rgba(0,0,0,.35);transition:top .25s ease,left .25s ease}
+.tuto-bulle h3{margin:2px 0 6px;font-size:17px;color:var(--accent-ink)}.tuto-bulle p{margin:0;font-size:14px;line-height:1.45}
+.tuto-pas{font-size:11px!important;font-weight:800;letter-spacing:.06em;color:var(--muted)}
 .renommer{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 10px}.renommer .link{font-size:13px}
 .renommer input{flex:1 1 220px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;background:var(--surface);color:var(--fg)}
 .permanentes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
@@ -756,9 +761,10 @@ function renderHome(m){
   // 2. frise des ventes : le mois passé et les 3 prochains mois
   renderFrise(m);
   // 3. nouvelle vente, puis le reste
-  if(canWrite){const b=el("button","btn primary full","+ Nouvelle vente");b.onclick=()=>go("new-vente");m.appendChild(b);}
+  if(canWrite){const b=el("button","btn primary full","+ Nouvelle vente");b.id="btn-nouvelle-vente";b.onclick=()=>go("new-vente");m.appendChild(b);}
   else m.appendChild(el("div","msg info","Lecture seule : demandez au propriétaire de vous inviter comme Éditeur pour saisir des ventes."));
   const autres=ventes.filter(v=>!v.permanente);
+  setTimeout(()=>{if(page!=="home")return;const z=qs("#main");if(!z||qs("#btn-tuto"))return;const t=el("button","link","🎓 Revoir le tutoriel");t.id="btn-tuto";t.style.cssText="display:block;margin:18px auto 0";t.onclick=()=>lancerTuto();z.appendChild(t);},0);
   if(!autres.length&&!ventes.length){m.appendChild(el("div","empty","Aucune vente pour l'instant.<br>Créez la première avec le bouton ci-dessus."));return;}
   // tableau de bord retiré de la page Ventes (le 26/11, pour recentrer l'app sur les ventes)
   m.appendChild(txt("h2","dash-titre","Toutes les ventes"));
@@ -827,6 +833,58 @@ function renderFrise(m){
   m.appendChild(c);
   // la frise s'ouvre une semaine avant aujourd'hui
   requestAnimationFrame(()=>{sc.scrollLeft=Math.max(0,(ia-7)*PX);});
+}
+
+/* ---------- tutoriel guidé (première connexion) : créer une vente, puis faire une transaction ---------- */
+const TUTO_KEY=()=>"tuto-vu-"+(myEmail||"anonyme");
+const tutoVu=()=>{try{return !!localStorage.getItem(TUTO_KEY());}catch(e){return true;}};
+let tutoEtat=null;
+function lancerTuto(){
+  // une vente ouverte pour montrer la transaction (sans rien enregistrer)
+  const demo=[...ventes].filter(v=>!v.cloturee&&!v.permanente&&(v.refs||[]).length).sort((a,b)=>(b.dateDebut||"").localeCompare(a.dateDebut||""))[0];
+  const etapes=[
+    {titre:`Bienvenue${monPrenom?" "+monPrenom.split(" ")[0]:""} ! 🍷`,texte:"En une minute, voici comment créer une vente puis encaisser un client. Rien n'est enregistré pendant la visite.",page:"home"},
+    {cible:"#btn-nouvelle-vente",titre:"1. Créer une vente",texte:"Touchez « + Nouvelle vente » : indiquez le nom, le lieu, les dates, les vendeurs, puis les bouteilles emportées et leur prix. Le premier vendeur choisi (★) est le responsable.",page:"home"},
+    {cible:".frise-carte, .card.vente",titre:"2. Ouvrir une vente",texte:"Toutes les ventes sont ici, sur la frise et dans la liste. Touchez une vente pour l'ouvrir.",page:"home"},
+    ...(demo?[
+      {cible:"#btn-transaction",titre:"3. Encaisser un client",texte:"Dans la vente, touchez « + Transaction » à chaque client.",page:"vente",id:demo.id},
+      {cible:"#carte-client",titre:"4. Le client",texte:"Cherchez un client existant, créez-le (prénom, nom, email : la facture part toute seule), ou choisissez « Client anonyme » s'il ne veut pas donner ses coordonnées.",page:"saisie",id:demo.id},
+      {cible:"#carte-produits",titre:"5. Les bouteilles",texte:"Touchez une bouteille pour l'ajouter, puis + ou − pour la quantité. 🎁 « Offert » pour une bouteille offerte. Plus de stock ? Elle passe en commande, à livrer.",page:"saisie",id:demo.id},
+      {cible:"#carte-paiement",titre:"6. Le paiement",texte:"CB (l'app SumUp s'ouvre avec le montant), espèces, chèque ou virement. Cochez 👪 Famille pour la remise famille.",page:"saisie",id:demo.id},
+      {cible:"#btn-valider",titre:"7. Valider",texte:"« ✓ Valider la transaction » : le stock se met à jour et la facture part au client par email (ou SMS). C'est tout !",page:"saisie",id:demo.id}]
+    :[{titre:"3. Encaisser un client",texte:"Dans une vente, touchez « + Transaction » : choisissez le client, les bouteilles, le paiement, puis « Valider ». La facture part toute seule.",page:"home"}]),
+    {titre:"Bonnes ventes ! 🥂",texte:"Vous pouvez revoir ce tutoriel à tout moment : bouton « 🎓 Revoir le tutoriel » en bas de la page Ventes.",page:"home"}];
+  tutoEtat={etapes,i:0};afficherEtapeTuto();
+}
+function fermerTuto(){qs(".tuto")?.remove();window.removeEventListener("resize",placerTuto);tutoEtat=null;try{localStorage.setItem(TUTO_KEY(),new Date().toISOString());}catch(e){}
+  if(page==="saisie"){sv=blankSv();}go("home");}
+function afficherEtapeTuto(){
+  const {etapes,i}=tutoEtat;const e=etapes[i];
+  if(e.page==="saisie"&&page!=="saisie"){sv=blankSv();go("saisie",e.id);}else if(e.page==="vente"&&(page!=="vente"||venteId!==e.id))go("vente",e.id);else if(e.page==="home"&&page!=="home")go("home");
+  qs(".tuto")?.remove();
+  const o=el("div","tuto");o.setAttribute("role","dialog");o.setAttribute("aria-label","Tutoriel");
+  const spot=el("div","tuto-spot");const b=el("div","tuto-bulle");
+  b.appendChild(txt("p","tuto-pas",`${i+1} / ${etapes.length}`));b.appendChild(txt("h3","",e.titre));b.appendChild(txt("p","",e.texte));
+  const r=el("div","row");r.style.cssText="justify-content:space-between;gap:8px;margin-top:10px";
+  const passer=el("button","link",i===etapes.length-1?"":"Passer le tutoriel");passer.onclick=fermerTuto;r.appendChild(passer);
+  const nav=el("div","row");nav.style.gap="6px";
+  if(i>0){const p=el("button","btn ghost sm","← Précédent");p.onclick=()=>{tutoEtat.i--;afficherEtapeTuto();};nav.appendChild(p);}
+  const n=el("button","btn primary sm",i===etapes.length-1?"Terminer":"Suivant →");n.onclick=()=>{if(i===etapes.length-1)return fermerTuto();tutoEtat.i++;afficherEtapeTuto();};nav.appendChild(n);
+  r.appendChild(nav);b.appendChild(r);o.appendChild(spot);o.appendChild(b);document.body.appendChild(o);
+  o.onkeydown=ev=>{if(ev.key==="Escape")fermerTuto();};
+  window.removeEventListener("resize",placerTuto);window.addEventListener("resize",placerTuto);
+  setTimeout(()=>{const c=e.cible&&qs(e.cible);if(c)c.scrollIntoView({block:"center"});setTimeout(()=>{placerTuto();n.focus();},250);},60);
+}
+function placerTuto(){
+  if(!tutoEtat)return;const e=tutoEtat.etapes[tutoEtat.i];const o=qs(".tuto");if(!o)return;
+  const spot=o.querySelector(".tuto-spot"),b=o.querySelector(".tuto-bulle");const c=e.cible&&qs(e.cible);
+  const W=window.innerWidth,H=window.innerHeight,bw=Math.min(360,W-24);b.style.width=bw+"px";
+  if(!c){spot.style.cssText="left:50%;top:50%;width:0;height:0";b.style.left=(W-bw)/2+"px";b.style.top=Math.max(20,H/2-b.offsetHeight/2)+"px";return;}
+  const rc=c.getBoundingClientRect(),m=8;
+  spot.style.cssText=`left:${rc.left-m}px;top:${rc.top-m}px;width:${rc.width+2*m}px;height:${rc.height+2*m}px`;
+  const sous=rc.bottom+m+14,dessus=rc.top-m-14-b.offsetHeight;
+  const top=sous+b.offsetHeight<H?sous:dessus>10?dessus:Math.max(10,H-b.offsetHeight-10);
+  b.style.top=top+"px";b.style.left=Math.min(Math.max(12,rc.left+rc.width/2-bw/2),W-bw-12)+"px";
 }
 
 /* ---------- page Tableau de bord : chiffres, carte des ventes, graphiques ---------- */
@@ -1477,7 +1535,7 @@ function renderVente(m){
   else if(v.permanente)m.appendChild(el("div","msg info","🏰 Vente permanente du domaine : saisissez ici les ventes faites au château, toute l'année. Ajoutez du stock avec le réassort."));
   const actions=el("div","grid2");
   if(!v.cloturee&&canWrite&&v.id!=="site-web"){
-    const b=el("button","btn go full","+ Transaction");
+    const b=el("button","btn go full","+ Transaction");b.id="btn-transaction";
     b.onclick=()=>{sv=blankSv();horsOpen=false;go("saisie",v.id);};actions.appendChild(b);
   }
   if(actions.children.length===1)actions.style.gridTemplateColumns="1fr";
@@ -1853,12 +1911,12 @@ function renderSaisie(m){
     i.style.cssText="border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;background:var(--surface);color:var(--fg)";
     i.oninput=e=>{sv.vendeur=e.target.value;ch.querySelectorAll(".chip").forEach(x=>x.classList.remove("sel"));};cv.appendChild(i);};
   if(!monPrenom)dessinerVendeur();
-  const cc=el("div","card");m.appendChild(cc);dessinerClientCaisse(cc);
+  const cc=el("div","card");cc.id="carte-client";m.appendChild(cc);dessinerClientCaisse(cc);
   // livraison en main propre : les bouteilles seront livrées plus tard, elles ne sortent pas du stock de la vente
   const liv=el("label","check-papier livraison",`<input type="checkbox" id="sv-livraison"${sv.horsStock?" checked":""}> <span>📦 <b>Livraison en main propre</b> <small class="muted">(bouteilles livrées plus tard : elles ne sortent pas du stock de cette vente)</small></span>`);
   liv.querySelector("input").onchange=e=>{sv.horsStock=e.target.checked;renderLignes();};m.appendChild(liv);
-  saisieProdCard=el("div","card");m.appendChild(saisieProdCard);renderLignes();
-  const cp=el("div","card",`<h2>Paiement</h2>`);const pm=el("div","pmts");
+  saisieProdCard=el("div","card");saisieProdCard.id="carte-produits";m.appendChild(saisieProdCard);renderLignes();
+  const cp=el("div","card",`<h2>Paiement</h2>`);cp.id="carte-paiement";const pm=el("div","pmts");
   const choix=pmtsVente(v);if(!choix.some(([p])=>p===sv.pmt))sv.pmt=choix[0][0];
   if(v.association)cp.appendChild(txt("p","muted","Vente en Caisse centrale : l'organisateur encaisse, le domaine n'envoie pas de facture."));
   choix.forEach(([p,lab])=>{
@@ -4504,6 +4562,7 @@ async function verifierSession(session){
   if(arriveeParLien&&page!=="admin"){page="admin";}
   if(location.hash)history.replaceState(null,"",location.pathname);
   render();
+  if(estMembre&&!tutoVu())setTimeout(()=>{if(!qs(".tuto")&&!qs(".modal"))lancerTuto();},1500);
 }
 demarrerDonnees();
 sb.auth.onAuthStateChange((ev,session)=>{
