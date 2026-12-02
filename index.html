@@ -321,6 +321,8 @@ details.mill-d p{margin:6px 0 0;line-height:1.5}
 .stock-nom{display:flex;flex-direction:column;min-width:0;font-size:14px}.stock-nom small{font-size:11px}
 .stock-actions .btn{white-space:nowrap}
 @media (max-width:520px){.cat-ligne{grid-template-columns:1fr}.stock-tete,.stock-ligne{grid-template-columns:1fr 74px 70px 28px}}
+.btn-annuler{background:var(--bad-soft);color:var(--bad);border:1px solid var(--bad);border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.btn-annuler:hover{background:var(--bad);color:#fff}
 .renommer{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 10px}.renommer .link{font-size:13px}
 .renommer input{flex:1 1 220px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;background:var(--surface);color:var(--fg)}
 .permanentes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
@@ -1608,6 +1610,10 @@ function renderParVendeur(m,t){
 // bouteilles d'une ligne déjà reprises par des avoirs précédents
 const avoirsDe=x=>txs.filter(t=>t.type==="avoir"&&t.annule===x.id);
 const dejaRepris=(x,i)=>avoirsDe(x).reduce((s,a)=>s+(a.lignes||[]).filter(l=>l.idx===i).reduce((q,l)=>q-l.qte,0),0);
+async function majTransaction(id,patch){const {error}=await sb.rpc("maj_transaction",{tx:id,patch});
+  // fonction pas encore installée dans la base : ancienne méthode (administrateurs seulement)
+  if(error&&(error.code==="PGRST202"||/maj_transaction/.test(error.message||""))&&isAdmin())await db.collection("transactions").doc(id).update(patch);
+  else if(error)throw error;const t=txs.find(z=>z.id===id);if(t)Object.assign(t,patch);}
 function confirmerAnnulation(x){
   qs("#annul-modal")?.remove();
   const gratuit=estGratuit(x.paiement);
@@ -1652,7 +1658,7 @@ function confirmerAnnulation(x){
 }
 // rendus : [{l, i, qte}] — les bouteilles reprises, ligne par ligne
 async function annulerTransaction(x,rendus){
-  if(!isAdmin())return flash("Réservé aux administrateurs.");
+  if(!canWrite)return flash("Annulation réservée aux membres connectés.");
   if(busy||!rendus.length)return;busy=true;
   try{
     const gratuit=estGratuit(x.paiement);
@@ -1668,7 +1674,7 @@ async function annulerTransaction(x,rendus){
       vendeurPrenom:monPrenom||myEmail,date:new Date().toISOString()};
     await db.collection("transactions").doc(id).set(av);
     const avoirs=[...(x.avoirs||[]),id];
-    await db.collection("transactions").doc(x.id).update(total?{avoirs,annuleePar:id}:{avoirs});
+    await majTransaction(x.id,total?{avoirs,annuleePar:id}:{avoirs});
     const cl=clients.get(x.id);if(cl){try{await db.collection("clients").doc(id).set({...cl,date:av.date});}catch(e){}}
     if(!txs.find(t=>t.id===id))txs.push({id,...av});x.avoirs=avoirs;if(total)x.annuleePar=id;
     busy=false;render();flash((total?"Transaction annulée":"Annulation partielle enregistrée")+(gratuit?".":" : l'avoir est prêt."),"ok");
@@ -1697,7 +1703,7 @@ function renderTxList(m,t){
     const c=el("div","card",h);
     if(x.horsStock)c.appendChild(txt("p","envoi-etat ok","📦 Livraison en main propre, hors stock de la vente"));
     {const cl_=(x.lignes||[]).filter(l=>l.commande);if(cl_.length){const p=txt("p","envoi-etat "+(x.livree?"ok":"ko"),(x.livree?"✅ Commande livrée : ":"📦 Commande à livrer : ")+cl_.map(l=>l.qte+" × "+l.nom+" "+(l.format||"")).join(", "));c.appendChild(p);
-      if(!x.livree&&canWrite){const bl=el("button","link","✅ Livrée");bl.onclick=async()=>{try{await db.collection("transactions").doc(x.id).update({livree:new Date().toISOString()});x.livree=true;render();}catch(e){flash(dbMessage(e));}};p.appendChild(document.createTextNode(" "));p.appendChild(bl);}}}
+      if(!x.livree&&canWrite){const bl=el("button","link","✅ Livrée");bl.onclick=async()=>{try{await majTransaction(x.id,{livree:new Date().toISOString()});x.livree=true;render();}catch(e){flash(dbMessage(e));}};p.appendChild(document.createTextNode(" "));p.appendChild(bl);}}}
     if(x.anonyme)c.appendChild(txt("p","muted","👤 Client anonyme (sans coordonnées)"));
     const doc=x.type==="avoir"?"Avoir":"Facture";
     if(x.type==="avoir"&&x.annule){const o=txs.find(t=>t.id===x.annule);c.appendChild(txt("p","muted",(x.partiel?"Annule en partie la transaction":"Annule la transaction")+(o&&o.facture?" "+o.facture:"")+"."));}
@@ -1717,7 +1723,7 @@ function renderTxList(m,t){
       c.appendChild(txt("p","envoi-etat "+(env.length||x.facturePapier?"ok":"ko"),x.facturePapier&&!env.length?"📄 Facture papier à remettre au client":env.length
         ?`${der.canal==="sms"?"💬":"📧"} ${doc} envoyé${x.type==="avoir"?"":"e"} le ${new Date(der.date).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}${der.a?" à "+der.a:""}${env.length>1?` (${env.length} envois)`:""}`
         :`⚠️ ${doc} pas encore envoyé${x.type==="avoir"?"":"e"}${echecsEnvoi.has(x.id)?" : "+echecsEnvoi.get(x.id):""}`));}
-    if(isAdmin()&&x.type!=="avoir"&&!x.annuleePar&&!enAttente(x)){const an=el("button","link",x.avoirs&&x.avoirs.length?"↩️ Annuler d'autres bouteilles":"↩️ Annuler (avoir)");an.style.color="var(--bad)";an.onclick=()=>confirmerAnnulation(x);act.appendChild(an);}
+    if(canWrite&&x.type!=="avoir"&&!x.annuleePar&&!enAttente(x)){const an=el("button","btn-annuler",x.avoirs&&x.avoirs.length?"✕ Annuler d'autres bouteilles":"✕ Annuler la vente (avoir)");an.onclick=()=>confirmerAnnulation(x);act.appendChild(an);}
     if(act.children.length)c.appendChild(act);
     m.appendChild(c);
   });
@@ -1727,7 +1733,7 @@ async function virementRecu(x){
   const ok=await confirmer({titre:"Virement reçu ?",texte:`<p>Le virement de <b>${esc(fmt(x.total))}</b> (${esc(nomClient(x))}, facture ${esc(x.facture||"")}) est bien arrivé sur le compte du domaine ?</p><p class="muted">La facture acquittée sera envoyée au client.</p>`,bouton:"Oui, virement reçu"});
   if(!ok)return;
   const quand=new Date().toISOString();
-  try{await db.collection("transactions").doc(x.id).update({virementRecu:quand});x.virementRecu=quand;}
+  try{await majTransaction(x.id,{virementRecu:quand});x.virementRecu=quand;}
   catch(e){return flash(dbMessage(e));}
   try{const {blob}=await pdfFacture(x);const a=await envoyerFactureEmail(x,blob);flash("Virement reçu : facture acquittée envoyée à "+a+".","ok");}
   catch(e){flash("Virement enregistré. Facture acquittée non envoyée : "+(e.message||"échec")+". Bouton « Renvoyer » sur la transaction.");}
