@@ -310,6 +310,17 @@ details.mill-d p{margin:6px 0 0;line-height:1.5}
 .tuto-bulle{position:fixed;background:var(--surface);color:var(--fg);border-radius:16px;padding:14px 16px;box-shadow:0 12px 40px rgba(0,0,0,.35);transition:top .25s ease,left .25s ease}
 .tuto-bulle h3{margin:2px 0 6px;font-size:17px;color:var(--accent-ink)}.tuto-bulle p{margin:0;font-size:14px;line-height:1.45}
 .tuto-pas{font-size:11px!important;font-weight:800;letter-spacing:.06em;color:var(--muted)}
+.catalogue{display:flex;flex-direction:column;gap:6px;margin:8px 0 12px}
+.cat-ligne{display:grid;grid-template-columns:130px 1fr;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.cat-nom{font-size:13px;font-weight:700}.chip.produit small{color:var(--muted);font-weight:500;margin-left:2px}
+.stock-liste{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.stock-tete,.stock-ligne{display:grid;grid-template-columns:1fr 92px 86px 32px;gap:6px;align-items:center}
+.stock-tete{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.stock-ligne{background:var(--sunk);border-radius:10px;padding:6px 8px}
+.stock-ligne input{border:1px solid var(--line);border-radius:8px;padding:7px 8px;font:inherit;background:var(--surface);color:var(--fg);min-width:0}
+.stock-nom{display:flex;flex-direction:column;min-width:0;font-size:14px}.stock-nom small{font-size:11px}
+.stock-actions .btn{white-space:nowrap}
+@media (max-width:520px){.cat-ligne{grid-template-columns:1fr}.stock-tete,.stock-ligne{grid-template-columns:1fr 74px 70px 28px}}
 .renommer{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 10px}.renommer .link{font-size:13px}
 .renommer input{flex:1 1 220px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;background:var(--surface);color:var(--fg)}
 .permanentes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
@@ -1212,57 +1223,30 @@ function renderPlanningForm(m){
   dessiner();
 }
 function renderProdPicker(c){
-  c.innerHTML=`<h2>Produits <span style="color:var(--accent)">(${nv.refs.length+nv.extras.length})</span></h2>`;
-  const box=el("div","card soft",`<p style="font-size:12px;font-weight:700;color:var(--accent-ink)">Ajouter un millésime</p>
-    <div class="grid2">
-      <div class="field"><label for="sel-an">Millésime</label><select id="sel-an"><option value="">— Année —</option>${MILL.map(x=>`<option value="${x.an}">${x.an}</option>`).join("")}</select></div>
-      <div class="field"><label for="sel-fmt">Format</label><select id="sel-fmt"><option value="">— Format —</option></select></div>
-    </div>
-    <div class="grid2">
-      <div class="field"><label for="sel-qte">Quantité emportée</label><input id="sel-qte" type="number" min="0" inputmode="numeric" placeholder="ex : 12"></div>
-      <div class="field"><label for="sel-px">Prix de vente (€)</label><input id="sel-px" type="number" min="0" step="0.5" inputmode="decimal"></div>
-    </div>`);
-  box.style.padding="12px";
-  const add=el("button","btn primary sm","Ajouter ce millésime");add.disabled=true;box.appendChild(add);c.appendChild(box);
-  const selAn=box.querySelector("#sel-an"),selF=box.querySelector("#sel-fmt"),selQ=box.querySelector("#sel-qte"),selP=box.querySelector("#sel-px");
-  selAn.onchange=()=>{
-    selF.innerHTML=`<option value="">— Format —</option>`;
-    const mm=MILL.find(x=>x.an===selAn.value);
-    if(mm)mm.formats.forEach(f=>{const o=document.createElement("option");o.value=f.f;o.textContent=`${f.f} · ${fmt(f.p)}`;selF.appendChild(o);});
-    add.disabled=true;
-  };
-  selF.onchange=()=>{add.disabled=!selF.value;const mm=MILL.find(x=>x.an===selAn.value);const f=mm&&mm.formats.find(x=>x.f===selF.value);selP.value=f?f.p:"";};
-  add.onclick=()=>{
-    const mm=MILL.find(x=>x.an===selAn.value);const f=mm&&mm.formats.find(x=>x.f===selF.value);if(!f)return;
-    const id="m_"+mm.an+"_"+f.f;
-    const px=selP.value!==""?parseFloat(selP.value)||0:f.p;
-    const r0=nv.refs.find(r=>r.id===id);
-    if(r0){r0.stock=String((parseInt(r0.stock)||0)+(parseInt(selQ.value)||0));r0.prix=px;}
-    else nv.refs.push({id,nom:"Millésime "+mm.an,format:f.f,stock:selQ.value||"",prix:px});
-    renderProdPicker(c);
-  };
-  const autres=el("div","field",`<label>Autres produits</label>`);
-  const chips=el("div","chips");
-  AUTRES.forEach(p=>{
-    const on=nv.refs.some(r=>r.id===p.id);
-    const ch=el("button","chip"+(on?" sel":""),`${on?"✓ ":""}${esc(p.nom)} (${esc(p.format)})`);
-    ch.onclick=()=>{if(on)nv.refs=nv.refs.filter(r=>r.id!==p.id);else nv.refs.push({...p,stock:""});renderProdPicker(c);};
-    chips.appendChild(ch);
-  });
-  autres.appendChild(chips);c.appendChild(autres);
+  c.innerHTML=`<h2>Produits <span style="color:var(--accent)">(${nv.refs.length+nv.extras.length})</span></h2>
+    <p class="muted">Touchez les produits emportés, puis indiquez leur stock et leur prix. Stock vide = sans limite.</p>`;
+  const choisi=id=>nv.refs.some(r=>r.id===id);
+  const basculer=p=>{if(choisi(p.id))nv.refs=nv.refs.filter(r=>r.id!==p.id);else nv.refs.push({id:p.id,nom:p.nom,format:p.format,prix:p.prix,stock:""});renderProdPicker(c);};
+  const pastille=(p,lib)=>{const on=choisi(p.id);const b=el("button","chip produit"+(on?" sel":""),`${on?"✓ ":""}${esc(lib)} <small>${fmt(p.prix)}</small>`);b.type="button";b.setAttribute("aria-pressed",String(on));b.onclick=()=>basculer(p);return b;};
+  const cat=el("div","catalogue");
+  MILL.forEach(mm=>{const l=el("div","cat-ligne");l.appendChild(txt("span","cat-nom","Millésime "+mm.an));const ch=el("div","chips");
+    mm.formats.forEach(f=>ch.appendChild(pastille({id:"m_"+mm.an+"_"+f.f,nom:"Millésime "+mm.an,format:f.f,prix:f.p},f.f)));l.appendChild(ch);cat.appendChild(l);});
+  {const l=el("div","cat-ligne");l.appendChild(txt("span","cat-nom","Autres produits"));const ch=el("div","chips");
+    AUTRES.forEach(p=>ch.appendChild(pastille(p,p.nom+" "+p.format)));l.appendChild(ch);cat.appendChild(l);}
+  c.appendChild(cat);
   if(nv.refs.length){
-    c.appendChild(el("p","muted","Stock emporté et prix pour cette vente. Millésimes : stock vide ou 0 = sans limite. Autres produits : stock obligatoire."));
+    const t=el("div","stock-liste");t.appendChild(el("div","stock-tete","<span>Produit</span><span>Stock</span><span>Prix (€)</span><span></span>"));
     nv.refs.forEach(r=>{
-      const row=el("div","ref",`<div class="row"><div style="min-width:0"><p style="font-size:14px;font-weight:700">${esc(r.nom)}</p><p class="muted">${esc(r.format)}</p></div><button class="x" aria-label="Retirer">×</button></div>
-        <div class="grid2">
-          <div class="field"><label for="st-${r.id}">Stock${estAutre(r)?' <span style="color:var(--bad)">*</span>':""}</label><input id="st-${r.id}" type="number" min="${estAutre(r)?1:0}" inputmode="numeric" placeholder="${estAutre(r)?"obligatoire":"0"}" value="${esc(r.stock)}"${estAutre(r)?" required":""}></div>
-          <div class="field"><label for="px-${r.id}">Prix (€)</label><input id="px-${r.id}" type="number" min="0" step="0.5" inputmode="decimal" value="${esc(r.prix)}"></div>
-        </div>`);
+      const vendu=nv.editId?venduDe(nv.editId,r.id):0;
+      const row=el("div","stock-ligne",`<span class="stock-nom"><b>${esc(r.nom)}</b> <span class="muted">${esc(r.format)}</span>${vendu?`<small class="muted">${vendu} vendu${vendu>1?"s":""}</small>`:""}</span>
+        <input id="st-${r.id}" type="number" min="0" inputmode="numeric" placeholder="∞" title="Vide = sans limite" aria-label="Stock de ${esc(r.nom)} ${esc(r.format)}" value="${esc(r.stock??"")}">
+        <input id="px-${r.id}" type="number" min="0" step="0.5" inputmode="decimal" aria-label="Prix de ${esc(r.nom)} ${esc(r.format)}" value="${esc(r.prix)}">
+        <button type="button" class="x" aria-label="Retirer ${esc(r.nom)} ${esc(r.format)}">×</button>`);
       row.querySelector(".x").onclick=()=>{nv.refs=nv.refs.filter(x=>x.id!==r.id);renderProdPicker(c);};
       row.querySelector("#st-"+r.id).oninput=e=>{r.stock=e.target.value;e.target.classList.remove("invalide");};
       row.querySelector("#px-"+r.id).oninput=e=>{r.prix=e.target.value;};
-      c.appendChild(row);
-    });
+      t.appendChild(row);});
+    c.appendChild(t);
   }
   nv.extras.forEach(x=>{
     const row=el("div","ref",`<div class="row"><div style="min-width:0"><p style="font-size:14px;font-weight:700">${esc(x.nom)}</p><p class="muted">${esc(x.format)} · ${fmt(x.prix)} · stock ${x.stock||"sans limite"}</p></div><button class="x" aria-label="Retirer">×</button></div>`);
@@ -1337,7 +1321,7 @@ async function createVente(){
       if(!n)return flash(`${r.nom} (${r.format}) a déjà été vendu (${vendu}) : il ne peut pas être retiré de la vente.`);
       if(String(n.stock).trim()!==""&&+n.stock>0&&parseInt(n.stock)<vendu)return flash(`Stock de ${r.nom} (${r.format}) : au moins ${vendu}, déjà vendus.`);}}
   if(nv.dateFin&&nv.dateFin<nv.dateDebut)return flash("La date de fin est avant la date de début.");
-  const sansStock=nv.refs.filter(r=>estAutre(r)&&!(parseInt(r.stock)>0));
+  const sansStock=[]; // stock vide = sans limite, pour tous les produits
   if(sansStock.length){
     sansStock.forEach(r=>qs("#st-"+r.id)?.classList.add("invalide"));
     qs("#st-"+sansStock[0].id)?.focus();
@@ -1816,12 +1800,16 @@ function renderStock(m,v){
           try{await db.collection("ventes").doc(v.id).update({refs});v.refs=refs;flash("Dégustation annulée.","ok");render();}catch(e){flash(dbMessage(e));}};
         ch.appendChild(xb);dl.appendChild(ch);});
       c.appendChild(dl);}
-    if(!v.cloturee&&canWrite){const f=el("form","row");f.style.cssText="justify-content:flex-start;gap:6px";
+    if(!v.cloturee&&canWrite){const f=el("form","row stock-actions");f.style.cssText="justify-content:flex-start;gap:6px;flex-wrap:wrap";
       const q=el("input");q.type="number";q.min="1";q.inputMode="numeric";q.placeholder="Qté";q.setAttribute("aria-label","Quantité à réassortir");q.style.cssText="width:80px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit;background:var(--surface);color:var(--fg)";
       const b=el("button","btn ghost sm","+ Réassort");b.type="submit";f.appendChild(q);f.appendChild(b);
       f.onsubmit=e=>{e.preventDefault();reassortir(v,r.id,parseInt(q.value)||0);};
       const mod=el("button","btn ghost sm","✏️ Modifier");mod.type="button";f.appendChild(mod);
       const dg=el("button","btn ghost sm","🥃 Dégustation");dg.type="button";f.appendChild(dg);
+      if(peutGerer(v)){const rt=el("button","btn ghost sm","🗑️ Retirer");rt.type="button";rt.style.color="var(--bad)";
+        rt.onclick=async()=>{if(vendu)return flash(`${r.nom} (${r.format}) a déjà été vendu (${vendu}) : il ne peut pas être retiré de la vente.`);
+          if(!await confirmer({titre:`Retirer ${esc(r.nom)} ${esc(r.format)} ?`,texte:"<p class='muted'>Le produit disparaît du stock de cette vente.</p>",bouton:"Retirer",danger:true}))return;
+          const refs=v.refs.filter(z=>z.id!==r.id);try{await db.collection("ventes").doc(v.id).update({refs});v.refs=refs;flash("Produit retiré.","ok");render();}catch(e){flash(dbMessage(e));}};f.appendChild(rt);}
       const fd=el("form","row stock-corr");fd.hidden=true;
       const qd=el("input");qd.type="number";qd.min="1";qd.inputMode="numeric";qd.placeholder="Bouteilles";qd.setAttribute("aria-label","Bouteilles ouvertes pour la dégustation : "+r.nom+" "+r.format);
       fd.appendChild(txt("label","","Ouvertes pour la dégustation"));fd.appendChild(qd);
