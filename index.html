@@ -1679,7 +1679,20 @@ async function annulerTransaction(x,rendus){
     if(!txs.find(t=>t.id===id))txs.push({id,...av});x.avoirs=avoirs;if(total)x.annuleePar=id;
     busy=false;render();flash((total?"Transaction annulée":"Annulation partielle enregistrée")+(gratuit?".":" : l'avoir est prêt."),"ok");
     if(!gratuit)envoyerFactureAuto(id);
+    // vente payée par carte : remboursement SumUp sur la carte du client
+    if(x.paiement==="CB")setTimeout(()=>rembourserSumUp(id),400);
   }catch(e){busy=false;console.error(e);flash(dbMessage(e));}
+}
+// remboursement SumUp d'un avoir (vente payée par carte) : l'argent retourne sur la carte ou le téléphone qui a payé
+async function rembourserSumUp(avoirId){
+  const a=txs.find(t=>t.id===avoirId);if(!a)return;const montant=Math.abs(a.total||0);
+  if(!await confirmer({titre:`Rembourser ${esc(fmt(montant))} sur la carte du client ?`,texte:"<p>SumUp recrédite automatiquement la carte (ou le téléphone) qui a payé : le client n'a rien à faire. Le remboursement apparaît sur son compte sous quelques jours.</p>",bouton:"💳 Rembourser via SumUp"}))
+    return flash("Avoir enregistré, sans remboursement SumUp. Bouton « Rembourser via SumUp » sur l'avoir.");
+  try{const {data,error}=await sb.functions.invoke("sumup-remboursement",{body:{avoir:avoirId}});
+    let msg=data&&data.erreur;if(error&&!msg){try{msg=(await error.context.json()).erreur;}catch(_){msg=error.message;}}
+    if(msg){flash("Remboursement SumUp : "+msg);return;}
+    a.remboursementSumUp={statut:"ok",montant:data.montant,date:new Date().toISOString()};flash(`💳 ${fmt(data.montant)} remboursés sur la carte du client via SumUp.`,"ok");render();}
+  catch(e){flash("Remboursement SumUp : "+(e.message||e));}
 }
 async function cloturer(vid){
   if(busy)return;busy=true;
@@ -1706,6 +1719,10 @@ function renderTxList(m,t){
       if(!x.livree&&canWrite){const bl=el("button","link","✅ Livrée");bl.onclick=async()=>{try{await majTransaction(x.id,{livree:new Date().toISOString()});x.livree=true;render();}catch(e){flash(dbMessage(e));}};p.appendChild(document.createTextNode(" "));p.appendChild(bl);}}}
     if(x.anonyme)c.appendChild(txt("p","muted","👤 Client anonyme (sans coordonnées)"));
     const doc=x.type==="avoir"?"Avoir":"Facture";
+    if(x.type==="avoir"&&x.paiement==="CB"){const rs=x.remboursementSumUp;
+      if(rs?.statut==="ok")c.appendChild(txt("p","envoi-etat ok",`💳 Remboursé via SumUp le ${new Date(rs.date).toLocaleDateString("fr-FR")} (${fmt(rs.montant)})`));
+      else if(canWrite){const p=txt("p","envoi-etat ko",rs?.statut==="erreur"?"⚠️ "+(rs.message||"Remboursement SumUp refusé")+" ":"💳 Pas encore remboursé sur la carte. ");
+        const b=el("button","link","Rembourser via SumUp");b.onclick=()=>rembourserSumUp(x.id);p.appendChild(b);c.appendChild(p);}}
     if(x.type==="avoir"&&x.annule){const o=txs.find(t=>t.id===x.annule);c.appendChild(txt("p","muted",(x.partiel?"Annule en partie la transaction":"Annule la transaction")+(o&&o.facture?" "+o.facture:"")+"."));}
     const act=el("div","row");act.style.cssText="justify-content:flex-start;gap:14px";
     if(enAttente(x)){c.classList.add("tx-attente");
