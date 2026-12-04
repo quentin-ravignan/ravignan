@@ -323,6 +323,11 @@ details.mill-d p{margin:6px 0 0;line-height:1.5}
 @media (max-width:520px){.cat-ligne{grid-template-columns:1fr}.stock-tete,.stock-ligne{grid-template-columns:1fr 74px 70px 28px}}
 .btn-annuler{background:var(--bad-soft);color:var(--bad);border:1px solid var(--bad);border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .btn-annuler:hover{background:var(--bad);color:#fff}
+.adm-nav{position:sticky;top:0;z-index:5;display:flex;gap:6px;flex-wrap:wrap;padding:8px 0;background:var(--bg);margin-bottom:6px;border-bottom:1px solid var(--line)}
+#adm-ca,#adm-ventes,#adm-produits,#adm-vendeurs,#adm-clients,#adm-acces{scroll-margin-top:60px}
+.mes-ventes{font-size:12px;margin:6px 0 2px}.card.vente.mienne{border-left:4px solid var(--accent)}
+.vendeur-ligne{font-size:13px;padding:2px 4px 8px}
+.ctrl.ctrl-ligne{display:flex;flex-wrap:nowrap;align-items:center;gap:10px}.ctrl.ctrl-ligne .offert{white-space:nowrap}
 .renommer{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 10px}.renommer .link{font-size:13px}
 .renommer input{flex:1 1 220px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;background:var(--surface);color:var(--fg)}
 .permanentes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
@@ -781,11 +786,13 @@ function renderHome(m){
   if(!autres.length&&!ventes.length){m.appendChild(el("div","empty","Aucune vente pour l'instant.<br>Créez la première avec le bouton ci-dessus."));return;}
   // tableau de bord retiré de la page Ventes (le 26/11, pour recentrer l'app sur les ventes)
   m.appendChild(txt("h2","dash-titre","Toutes les ventes"));
-  const list=[...autres].sort((a,b)=>(a.cloturee-b.cloturee)||(b.dateDebut||"").localeCompare(a.dateDebut||""));
+  const mien=v=>!!monPrenom&&normTxt(responsableDe(v))===normTxt(monPrenom);
+  const list=[...autres].sort((a,b)=>(mien(b)-mien(a))||(a.cloturee-b.cloturee)||(b.dateDebut||"").localeCompare(a.dateDebut||""));
+  if(list.some(mien))m.appendChild(txt("p","muted mes-ventes","⭐ Vos ventes (vendeur responsable) en premier"));
   list.forEach(v=>{
     const t=txsOf(v.id);const ca=t.reduce((s,x)=>s+montant(x),0);
-    const c=el("button","card vente",`<div class="row" style="align-items:flex-start">
-      <div style="min-width:0"><p style="font-weight:700">${esc(v.nom)}</p>
+    const c=el("button","card vente"+(mien(v)?" mienne":""),`<div class="row" style="align-items:flex-start">
+      <div style="min-width:0"><p style="font-weight:700">${mien(v)?"⭐ ":""}${esc(v.nom)}</p>
       <p class="muted">${esc(v.lieu)} · ${esc(periode(v))}</p></div>
       <span class="badge ${statutVente(v)[0]}">${statutVente(v)[1]}</span></div>
       <div class="row muted num" style="justify-content:flex-start;gap:16px"><span>${t.length} transaction${t.length>1?"s":""}</span><span><b style="color:var(--accent-ink)">${fmt(ca)}</b></span></div>`);
@@ -1506,7 +1513,7 @@ function renderVente(m){
   if(nonEnv.length&&canWrite){const n=el("div","envoi-alerte");
     n.appendChild(txt("span","",`⚠️ ${nonEnv.length} facture${nonEnv.length>1?"s":""} pas encore envoyée${nonEnv.length>1?"s":""}`));
     const b=el("button","btn ghost sm","📧 Tout envoyer");b.onclick=()=>envoyerToutes(nonEnv,b);n.appendChild(b);m.appendChild(n);}
-  if(isAdmin()&&!v.permanente)renderRemerciements(m,v,t);
+  if(isAdmin()&&!v.permanente){const avant=m.children.length;renderRemerciements(m,v,t);const z=m.children[avant];if(z)z.insertAdjacentHTML("afterbegin",`<span class="nav-cle" title="Réservé aux administrateurs" aria-label="réservé aux administrateurs">🔑</span> `);}
   // répartition par paiement
   const parP=PMTS.map(([p,lab])=>[lab,t.filter(x=>x.paiement===p).reduce((s,x)=>s+montant(x),0)]).filter(x=>x[1]>0);
   const att=t.filter(enAttente);
@@ -1527,9 +1534,7 @@ function renderVente(m){
   if(actions.children.length===1)actions.style.gridTemplateColumns="1fr";
   if(actions.children.length)m.appendChild(actions);
   if(!v.cloturee&&peutGerer(v)&&!v.permanente){
-    const as=el("label","check-papier",`<input type="checkbox"${v.association?" checked":""}> <span>🏛️ Caisse centrale (l'organisateur encaisse)</span>`);
-    as.querySelector("input").onchange=async e=>{const val=e.target.checked;try{await db.collection("ventes").doc(v.id).update({association:val});v.association=val;flash(val?"Vente en Caisse centrale : seul ce moyen de paiement est proposé, sans facture du domaine.":"Vente encaissée par le domaine (CB, espèces, chèque).","ok");}catch(err){e.target.checked=!val;flash(dbMessage(err));}};
-    m.appendChild(as);
+    // la Caisse centrale se règle dans « Modifier la vente »
     const l=el("button","link","Clôturer la vente");l.onclick=()=>demanderCloture(v);m.appendChild(l);
   }
   const tabs=el("div","tabs");
@@ -1538,11 +1543,11 @@ function renderVente(m){
   tabs.appendChild(tv);tabs.appendChild(ts);tabs.appendChild(tvd);m.appendChild(tabs);
   if(tab==="tx")renderTxList(m,t);else if(tab==="vendeurs")renderParVendeur(m,t);else renderStock(m,v);
   renderJournalStock(m,v);
-  if(downloads&&isAdmin()){const e=el("button","btn ghost full","📊 Exporter en Excel (récap + détail)");e.onclick=()=>exportCSV(v);m.appendChild(e);}
+  if(downloads&&isAdmin()){const e=el("button","btn ghost full","📊 Exporter en Excel (récap + détail) 🔑");e.onclick=()=>exportCSV(v);m.appendChild(e);}
   // suppression : libre tant qu'aucune transaction n'est saisie, réservée aux administrateurs ensuite
   if(v.permanente){}
   else if(isAdmin()||(!t.length&&peutGerer(v))){
-    const l=el("button","link","Supprimer la vente");l.style.color="var(--bad)";l.onclick=()=>demanderSuppressionVente(v);m.appendChild(l);
+    const l=el("button","link","Supprimer la vente"+(t.length?" 🔑":""));l.style.color="var(--bad)";l.onclick=()=>demanderSuppressionVente(v);m.appendChild(l);
   }else if(t.length)m.appendChild(txt("p","muted","Vente commencée : seul un administrateur peut la supprimer."));
   if(!v.cloturee&&!v.permanente&&canWrite&&!peutGerer(v))m.appendChild(txt("p","muted",`Seul ${responsableDe(v)}, vendeur responsable, ou un administrateur peut modifier ou clôturer cette vente.`));
 }
@@ -1913,7 +1918,7 @@ function renderSaisie(m){
   const v=getVente();
   if(v.cloturee){m.appendChild(el("div","msg info","Cette vente est clôturée."));return;}
   const cv=el("div","card");m.appendChild(cv);
-  if(monPrenom){sv.vendeur=monPrenom;cv.innerHTML=`<h2>Vendeur</h2><div class="chips"><span class="chip sel">✓ ${esc(monPrenom)}</span></div>`;}
+  if(monPrenom){sv.vendeur=monPrenom;cv.className="vendeur-ligne";cv.innerHTML=`<span class="muted">Vendeur : <b>${esc(monPrenom)}</b></span>`;}
   const dessinerVendeur=()=>{cv.innerHTML="<h2>Vendeur</h2>";
     const liste=[...new Set([...(v.vendeurs||[v.vendeurPrincipal]),monPrenom,...listeVendeurs()].filter(Boolean))];
     const ch=el("div","chips");liste.forEach(p=>{const b=el("button","chip"+(sv.vendeur===p?" sel":""),esc(p));b.onclick=()=>{sv.vendeur=p;dessinerVendeur();};ch.appendChild(b);});
@@ -2087,12 +2092,10 @@ function ligneCtrl(ligne,dispo){
       flash(`Plus de stock : 1 ${ligne.nom} (${ligne.format}) ajouté en commande, à livrer plus tard.`,"ok");renderLignes();updateTotal();return;}
     ligne.qte++;renderLignes();updateTotal();};
   st.appendChild(minus);st.appendChild(cnt);st.appendChild(plus);
-  const px=el("input","prix num");px.type="number";px.min="0";px.step="0.5";px.inputMode="decimal";px.value=ligne.prix;px.setAttribute("aria-label","Prix unitaire");
   const tot=el("span","num",fmt(ligne.qte*prixEff(ligne)));tot.style.cssText="font-weight:700;color:var(--accent-ink);margin-left:auto";
-  px.oninput=e=>{ligne.prix=parseFloat(e.target.value)||0;tot.textContent=fmt(ligne.qte*prixEff(ligne));updateTotal();};
   const of=el("button","offert"+(ligne.offert?" sel":""),"🎁 Offert");of.type="button";of.setAttribute("aria-pressed",String(!!ligne.offert));of.title="Bouteille offerte : dans la facture, à 0 €";
-  of.onclick=()=>{ligne.offert=!ligne.offert;renderLignes();updateTotal();};px.disabled=!!ligne.offert;
-  ctrl.appendChild(st);ctrl.appendChild(px);ctrl.appendChild(el("span","muted","€"));ctrl.appendChild(of);ctrl.appendChild(tot);
+  of.onclick=()=>{ligne.offert=!ligne.offert;renderLignes();updateTotal();};
+  ctrl.classList.add("ctrl-ligne");ctrl.appendChild(st);ctrl.appendChild(of);ctrl.appendChild(tot);
   return ctrl;
 }
 
@@ -2567,6 +2570,11 @@ function renderAdmin(m){
   {const ec=el("div","card soft");ec.appendChild(txt("p","","📒 Export comptable : une ligne par facture et par avoir (n°, date, client, paiement, HT, TVA, TTC), plus le détail des produits. Sans les ventes en Caisse centrale ni le site web."));
     const be=el("button","btn ghost sm","📥 Exporter les factures "+(adminYear==="all"?"(toutes)":adminYear));be.onclick=()=>exportComptable(adminYear==="all"?"":adminYear);ec.appendChild(be);m.appendChild(ec);}
 
+  // raccourcis vers les sections de la page
+  {const nav=el("nav","adm-nav");nav.setAttribute("aria-label","Sections de l'administration");
+    [["adm-ca","CA"],["adm-ventes","Ventes"],["adm-produits","Produits"],["adm-vendeurs","Vendeurs"],["adm-clients","Clients"],["adm-acces","Accès"]].forEach(([id,l])=>{
+      const b=el("button","chip",l);b.onclick=()=>{const z=document.getElementById(id);if(z)z.scrollIntoView({behavior:"smooth",block:"start"});else flash("Rien à afficher pour « "+l+" » sur cette période.");};nav.appendChild(b);});
+    m.appendChild(nav);}
   // filtre par année
   const chips=el("div","chips");
   [["all","Toutes les années"],...annees.map(a=>[a,a])].forEach(([k,lab])=>{
@@ -2574,7 +2582,7 @@ function renderAdmin(m){
   });
   m.appendChild(chips);
 
-  const k=el("div","grid2");
+  const k=el("div","grid2");k.id="adm-ca";
   [[fmt(ca),"Chiffre d'affaires"],[t.length,"Transactions"],[art,"Articles vendus"],[fmt(t.length?ca/t.length:0),"Panier moyen"]]
     .forEach(([val,lab])=>k.appendChild(el("div","kpi",`<div class="val num">${val}</div><div class="lab">${lab}</div>`)));
   m.appendChild(k);
@@ -2584,7 +2592,7 @@ function renderAdmin(m){
   if(!vs.length){m.appendChild(el("div","empty","Aucune vente sur cette période."));renderAdminAcces(m);return;}
 
   // par vente
-  const cv=el("div","card","<h2>Par vente</h2>");
+  const cv=el("div","card","<h2>Par vente</h2>");cv.id="adm-ventes";
   const tb=el("div","tbl-wrap");const table=el("table","tbl",`<thead><tr><th>Vente</th><th class="r">Trans.</th><th class="r">CA</th></tr></thead>`);
   const body=el("tbody");
   vs.forEach(v=>{
@@ -2601,7 +2609,7 @@ function renderAdmin(m){
   const pl=Object.values(prods).sort((a,b)=>b.ca-a.ca);
   if(pl.length){
     const max=pl[0].ca||1;
-    const cp=el("div","card","<h2>Par produit</h2>");
+    const cp=el("div","card","<h2>Par produit</h2>");cp.id="adm-produits";
     pl.forEach(p=>cp.appendChild(el("div","hbar",`<span style="min-width:0">${esc(p.nom)} <span class="muted">${esc(p.format)}</span></span><span class="num"><b>${fmt(p.ca)}</b> <span class="muted">· ${p.qte}</span></span><div class="bar"><i style="width:${p.ca/max*100}%;background:var(--accent)"></i></div>`)));
     m.appendChild(cp);
   }
@@ -2613,7 +2621,7 @@ function renderAdmin(m){
   const blocs=[["Par moyen de paiement",parPmt.map(([l,s])=>[l,fmt(s)])],["Par vendeur",Object.entries(vend).sort((a,b)=>b[1].ca-a[1].ca).map(([n,o])=>[n,`${fmt(o.ca)} <span class="muted">· ${o.n}</span>`])]];
   blocs.forEach(([titre,rows])=>{
     if(!rows.length)return;
-    const c=el("div","card",`<h2>${titre}</h2>`);
+    const c=el("div","card",`<h2>${titre}</h2>`);if(titre==="Par vendeur")c.id="adm-vendeurs";
     rows.forEach(([a,b])=>c.appendChild(el("div","row",`<span style="font-size:14px;min-width:0">${esc(a)}</span><span class="num" style="font-size:14px">${b}</span>`)));
     g.appendChild(c);
   });
@@ -2628,7 +2636,7 @@ function renderAdmin(m){
   });
   const cls=Object.values(cl).sort((a,b)=>b.ca-a.ca);
   if(cls.length){
-    const cc=el("div","card",`<h2>Clients <span class="muted">(${cls.length})</span></h2>`);
+    const cc=el("div","card",`<h2>Clients <span class="muted">(${cls.length})</span></h2>`);cc.id="adm-clients";
     const w=el("div","tbl-wrap");const tbl=el("table","tbl",`<thead><tr><th>Client</th><th class="r">Achats</th><th class="r">Total</th></tr></thead>`);
     const b=el("tbody");
     cls.forEach(c=>b.appendChild(el("tr","",`<td><b>${esc(c.prenom)} ${esc(c.nom)}</b>${c.tel?`<br><span class="muted">${esc(c.tel)}</span>`:""}${c.email?`<br><span class="muted" style="overflow-wrap:anywhere">${esc(c.email)}</span>`:""}</td><td class="r">${c.n}</td><td class="r"><b>${fmt(c.ca)}</b></td>`)));
@@ -3909,7 +3917,7 @@ function renderClients(m){
   const s=el("input","search");s.type="search";s.id="crm-q";s.placeholder="Rechercher un nom, un email, une ville, un produit…";s.value=crmQuery;s.style.flex="1";s.style.minWidth="220px";
   bar.appendChild(s);
   const imp=el("button","btn ghost sm","Importer Mailchimp / Squarespace");imp.onclick=()=>{crmImport={};render();};bar.appendChild(imp);
-  if(isAdmin()){const sy=el("button","btn ghost sm","🔄 Synchroniser Mailchimp");sy.onclick=()=>synchroniser("mailchimp-sync",sy,"Mailchimp",{complet:true});bar.appendChild(sy);}
+  if(isAdmin()){const sy=el("button","btn ghost sm","🔄 Synchroniser Mailchimp 🔑");sy.onclick=()=>synchroniser("mailchimp-sync",sy,"Mailchimp",{complet:true});bar.appendChild(sy);}
   const nv=el("button","btn primary sm","+ Nouveau client");nv.onclick=()=>{crmSel={nouveau:true};render();};bar.appendChild(nv);
   m.appendChild(bar);
   const chips=el("div","chips");
@@ -3972,7 +3980,7 @@ function ficheClient(c,fermer){
   if(!nouveau&&c.doublons?.length){const bd=el("div","doublons");bd.appendChild(txt("b","","⚠️ Doublons possibles (même nom ou même téléphone)"));
     c.doublons.forEach(o=>{const r=el("div","doublon-ligne");const t=el("span");t.appendChild(txt("b","",nomFiche(o)));t.appendChild(txt("span","muted"," · "+[o.email,o.tel,o.ville,o.nbAchats?o.nbAchats+" achat"+(o.nbAchats>1?"s":""):""].filter(Boolean).join(" · ")));r.appendChild(t);
       if(canWrite){const bf=el("button","btn ghost sm","Fusionner dans cette fiche");bf.type="button";bf.onclick=()=>fusionnerFiches(c,o);r.appendChild(bf);}
-      if(isAdmin()&&o.id){const bs=el("button","btn ghost sm","Supprimer l'autre fiche");bs.type="button";bs.style.color="var(--bad)";
+      if(isAdmin()&&o.id){const bs=el("button","btn ghost sm","Supprimer l'autre fiche 🔑");bs.type="button";bs.style.color="var(--bad)";
         bs.onclick=async()=>{if(!await confirmer({titre:`Supprimer la fiche de ${esc(nomFiche(o))} ?`,texte:`<p class="muted">${esc(o.email||"Sans email")} · les achats en vente privée restent dans les ventes.</p>`,bouton:"Supprimer",danger:true}))return;
           try{await db.collection("crm").doc(o.id).delete();flash("Fiche supprimée.","ok");render();}catch(e){flash(dbMessage(e));}};r.appendChild(bs);}
       bd.appendChild(r);});
@@ -4009,7 +4017,7 @@ function ficheClient(c,fermer){
       if(!nouveau){const cles=new Set([cleClient(c),...(d.autresCles||[])]);const nv2={prenom:d.prenom,nom:d.nom,email:d.email,tel:d.tel,adresse:d.adresse,cp:d.cp,ville:d.ville};
         for(const [tid,cl] of clients){if(!cl.anonyme&&cles.has(cleClient(cl))){try{await db.collection("clients").doc(tid).update(nv2);clients.set(tid,{...cl,...nv2});}catch(e){}}}}
       crmSel=null;flash("Fiche client enregistrée.","ok");render();}catch(err){flash(dbMessage(err));}};
-  if(!nouveau&&c.id&&isAdmin()){const sup=el("button","link","Supprimer la fiche");sup.type="button";sup.style.color="var(--bad)";
+  if(!nouveau&&c.id&&isAdmin()){const sup=el("button","link","Supprimer la fiche 🔑");sup.type="button";sup.style.color="var(--bad)";
     sup.onclick=async()=>{if(!await confirmer({titre:`Supprimer la fiche de ${esc(nomFiche(c))} ?`,texte:"<p class='muted'>Pour une demande d'effacement (RGPD), par exemple. Les achats en vente privée restent dans les ventes et les factures.</p>",bouton:"Supprimer",danger:true}))return;
       try{await db.collection("crm").doc(c.id).delete();crmSel=null;flash("Fiche supprimée.","ok");render();}catch(e){flash(dbMessage(e));}};r.appendChild(sup);}
   if(!nouveau&&c.achats?.length){
@@ -4187,9 +4195,9 @@ function renderReglages(m){
   m.appendChild(c);
 }
 function renderAdminAcces(m){
-  const c=el("div","card",`<h2>Accès au site et vendeurs</h2>
+  const c=el("div","card adm-acces",`<h2>Accès au site et vendeurs</h2>
     <p class="muted">Une seule liste : chaque personne peut se connecter (avec Google ou un lien par email) et son nom est proposé comme vendeur à la création d'une vente et à la caisse. Les administrateurs voient la page Administration et gèrent cette liste.</p>`);
-  const liste=el("div","stack");c.appendChild(liste);
+  c.id="adm-acces";const liste=el("div","stack");c.appendChild(liste);
   m.appendChild(c);
   (async()=>{
     const {data,error}=await sb.from("membres").select("email,role,nom,photo").order("nom",{nullsFirst:true}).order("email");
