@@ -328,6 +328,7 @@ details.mill-d p{margin:6px 0 0;line-height:1.5}
 .mes-ventes{font-size:12px;margin:6px 0 2px}.card.vente.mienne{border-left:4px solid var(--accent)}
 .vendeur-ligne{font-size:13px;padding:2px 4px 8px}
 .ctrl.ctrl-ligne{display:flex;flex-wrap:nowrap;align-items:center;gap:10px}.ctrl.ctrl-ligne .offert{white-space:nowrap}
+.ou-sep{display:flex;align-items:center;gap:10px;margin:14px 0 6px;color:var(--muted);font-size:12px}.ou-sep::before,.ou-sep::after{content:"";flex:1;height:1px;background:var(--line)}
 .renommer{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 10px}.renommer .link{font-size:13px}
 .renommer input{flex:1 1 220px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;background:var(--surface);color:var(--fg)}
 .permanentes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
@@ -4194,9 +4195,31 @@ function renderReglages(m){
   f.onsubmit=async e=>{e.preventDefault();try{await db.collection("reglages").doc("caisse").set({...reglages,sumup_cle:i.value.trim()});reglages.sumup_cle=i.value.trim();flash("Réglage enregistré.","ok");}catch(err){flash(dbMessage(err));}};
   m.appendChild(c);
 }
+// mot de passe de connexion d'un membre (pour ceux qui n'ont pas Gmail), défini par un administrateur
+function genererMotDePasse(){const a="abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";const v=crypto.getRandomValues(new Uint32Array(10));return [...v].map(x=>a[x%a.length]).join("");}
+function definirMotDePasse(mb){
+  qs("#mdp-modal")?.remove();
+  const m=el("div","modal");m.id="mdp-modal";
+  const sh=el("div","sheet",`<h2 class="sheet-title">Mot de passe de ${esc(mb.nom||mb.email)}</h2>
+    <p class="muted">${esc(mb.email)} pourra se connecter avec cette adresse et ce mot de passe. Communiquez-le-lui de vive voix ou par SMS.</p>
+    <div class="field"><label for="mdp-val">Mot de passe (8 caractères minimum)</label><input id="mdp-val" type="text" autocomplete="new-password" minlength="8" spellcheck="false"></div>`);
+  const i=sh.querySelector("#mdp-val");
+  const gen=el("button","btn ghost sm","🎲 Générer");gen.type="button";gen.onclick=()=>{i.value=genererMotDePasse();i.focus();};sh.appendChild(gen);
+  const ok=el("button","btn primary full","Enregistrer le mot de passe");
+  ok.onclick=async()=>{const v=i.value.trim();if(v.length<8){i.classList.add("invalide");return flash("8 caractères minimum.");}
+    ok.disabled=true;ok.textContent="Enregistrement…";
+    try{const {data,error}=await sb.functions.invoke("mot-de-passe",{body:{email:mb.email,motDePasse:v}});
+      let msg=data&&data.erreur;if(error&&!msg){try{msg=(await error.context.json()).erreur;}catch(_){msg=error.message;}}
+      if(msg){flash("Mot de passe : "+msg);ok.disabled=false;ok.textContent="Enregistrer le mot de passe";return;}
+      m.remove();flash(`Mot de passe enregistré pour ${mb.email}${data.cree?" (compte créé)":""}. Pensez à le lui transmettre.`,"ok");}
+    catch(e){flash("Mot de passe : "+(e.message||e));ok.disabled=false;ok.textContent="Enregistrer le mot de passe";}};
+  sh.appendChild(ok);
+  const an=el("button","link","Annuler");an.onclick=()=>m.remove();sh.appendChild(an);
+  m.appendChild(sh);m.onclick=e=>{if(e.target===m)m.remove();};document.body.appendChild(m);setTimeout(()=>i.focus(),50);
+}
 function renderAdminAcces(m){
   const c=el("div","card adm-acces",`<h2>Accès au site et vendeurs</h2>
-    <p class="muted">Une seule liste : chaque personne peut se connecter (avec Google ou un lien par email) et son nom est proposé comme vendeur à la création d'une vente et à la caisse. Les administrateurs voient la page Administration et gèrent cette liste.</p>`);
+    <p class="muted">Une seule liste : chaque personne peut se connecter (avec Google si son adresse est Gmail, sinon avec son email et un mot de passe défini ici par un administrateur : bouton « 🔑 Mot de passe ») et son nom est proposé comme vendeur à la création d'une vente et à la caisse. Les administrateurs voient la page Administration et gèrent cette liste.</p>`);
   c.id="adm-acces";const liste=el("div","stack");c.appendChild(liste);
   m.appendChild(c);
   (async()=>{
@@ -4219,6 +4242,7 @@ function renderAdminAcces(m){
       sel.disabled=moi;
       sel.onchange=()=>majMembre(mb.email,{role:sel.value});
       r.appendChild(sel);
+      {const mp=el("button","btn ghost sm","🔑 Mot de passe");mp.type="button";mp.title="Définir le mot de passe de connexion de "+mb.email;mp.onclick=()=>definirMotDePasse(mb);r.appendChild(mp);}
       if(!moi){const x=el("button","x","×");x.setAttribute("aria-label","Retirer "+mb.email);x.onclick=async()=>{if(await confirmer({titre:`Retirer ${mb.nom||mb.email} ?`,texte:`<p>${esc(mb.email)}</p><p class="muted">Cette personne ne pourra plus se connecter ni vendre.</p>`,bouton:"Retirer l'accès"}))retirerMembre(mb.email);};r.appendChild(x);}
       else r.appendChild(el("span","badge closed","vous"));
       liste.appendChild(r);
@@ -4329,21 +4353,22 @@ function renderAuth(m,besoin){
   c.innerHTML=`<p class="brand-mark">Connexion</p><h2 style="font-size:22px">Espace famille et administration</h2>
     <p class="muted">${besoin==="membre"?"Les ventes et la caisse sont réservées aux vendeurs. ":besoin==="prive"?"Cette page est réservée aux administrateurs. ":""}Connectez-vous avec votre compte Google. Seules les adresses ajoutées par un administrateur ont accès.</p>
     <button class="btn google full" type="button" id="login-google"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2c-2 1.5-4.5 2.4-7.2 2.4-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Se connecter avec Google</button>
-    <details class="autre-methode"><summary>Pas de compte Google ? Recevoir un lien par email</summary>
-    <div class="field"><label for="login-email">Adresse email</label><input id="login-email" type="email" autocomplete="email" placeholder="prenom@exemple.fr"></div>
-    <button class="btn ghost full" type="submit" id="login-go">Recevoir le lien de connexion</button></details>
+    <div class="ou-sep"><span>ou, sans Gmail</span></div>
+    <div class="field"><label for="login-email">Adresse email</label><input id="login-email" type="email" autocomplete="username" placeholder="prenom@exemple.fr" required></div>
+    <div class="field"><label for="login-mdp">Mot de passe</label><input id="login-mdp" type="password" autocomplete="current-password" required></div>
+    <button class="btn primary full" type="submit" id="login-go">Se connecter</button>
+    <p class="muted" style="font-size:12px;margin-top:8px">Pas de mot de passe ou oublié ? Demandez-le à un administrateur du domaine.</p>
     ${authMsg?`<div class="msg ${authMsg.startsWith("✓")?"ok":"err"}">${esc(authMsg.replace(/^✓ /,""))}</div>`:""}`;
   c.querySelector("#login-google").onclick=async()=>{
     const {error}=await sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.origin+location.pathname,queryParams:{prompt:"select_account"}}});
     if(error){authMsg="Connexion Google impossible : "+error.message;render();}};
   c.onsubmit=async e=>{
     e.preventDefault();
-    const email=c.querySelector("#login-email").value.trim().toLowerCase();if(!email)return;
-    const btn=c.querySelector("#login-go");btn.disabled=true;
-    const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:true}});
-    authMsg=error?(/rate|seconds/i.test(error.message)?"Trop de demandes. Attendez une minute avant de redemander un lien.":"Envoi impossible : "+error.message)
-      :"✓ Lien envoyé à "+email+". Ouvrez l'email sur cet appareil et cliquez sur le lien.";
-    render();
+    const email=c.querySelector("#login-email").value.trim().toLowerCase(),mdp=c.querySelector("#login-mdp").value;if(!email||!mdp)return;
+    const btn=c.querySelector("#login-go");btn.disabled=true;btn.textContent="Connexion…";
+    const {error}=await sb.auth.signInWithPassword({email,password:mdp});
+    if(error){authMsg=/invalid|credentials/i.test(error.message)?"Email ou mot de passe incorrect. Mot de passe oublié ? Demandez-le à un administrateur.":/rate|seconds/i.test(error.message)?"Trop d'essais. Attendez une minute.":"Connexion impossible : "+error.message;render();}
+    else authMsg="";
   };
   m.appendChild(c);
 }
