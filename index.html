@@ -423,7 +423,10 @@ details.mill-d p{margin:6px 0 0;line-height:1.5}
 .prix{width:84px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:15px;background:var(--surface)}
 .pmts{display:flex;gap:8px}
 .pmts{flex-wrap:wrap}
+.pmts.une-ligne{flex-wrap:nowrap}
 .pmt{flex:1 1 30%;padding:10px 4px;border-radius:10px;border:2px solid var(--line);background:var(--surface);color:var(--muted);font-weight:700;font-size:13px;cursor:pointer}
+.pmts.une-ligne .pmt{flex:1 1 0;min-width:0;padding:8px 2px;display:flex;flex-direction:column;align-items:center;gap:2px;line-height:1.2}
+.pmt-ico{font-size:18px}
 .pmt.sel{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink)}
 .total{background:var(--accent-soft);border-radius:12px;padding:12px;text-align:center}
 .total small{font-size:13px;color:var(--accent-ink);display:block}
@@ -775,6 +778,11 @@ function dessinerPage(){
 /* ---------- accueil ---------- */
 function renderHome(m){
   if(!loaded.ventes){m.appendChild(el("div","empty","Chargement…"));return;}
+  // 0. vos ventes en cours (vous êtes vendeur), tout en haut
+  const autres=ventes.filter(v=>!v.permanente);
+  const mien=v=>!!monPrenom&&normTxt(responsableDe(v))===normTxt(monPrenom);
+  const enTete=autres.filter(v=>!v.cloturee&&(mien(v)||estVendeurDe(v))).sort((a,b)=>(a.dateDebut||"").localeCompare(b.dateDebut||""));
+  if(enTete.length){const z=el("div","mes-ventes-haut");z.appendChild(txt("h2","dash-titre","⭐ Vos ventes"));enTete.forEach(v=>z.appendChild(carteVente(v,true)));m.appendChild(z);}
   // 1. ventes permanentes : le site web et le domaine
   renderPermanentes(m); // site web : administrateurs ; Domaine : administrateurs et vendeurs de la vente
   // 2. frise des ventes : le mois passé et les 3 prochains mois
@@ -782,24 +790,22 @@ function renderHome(m){
   // 3. nouvelle vente, puis le reste
   if(canWrite){const b=el("button","btn primary full","+ Nouvelle vente");b.id="btn-nouvelle-vente";b.onclick=()=>go("new-vente");m.appendChild(b);}
   else m.appendChild(el("div","msg info","Lecture seule : demandez au propriétaire de vous inviter comme Éditeur pour saisir des ventes."));
-  const autres=ventes.filter(v=>!v.permanente);
   setTimeout(()=>{if(page!=="home")return;const z=qs("#main");if(!z||qs("#btn-tuto"))return;const t=el("button","link","🎓 Revoir le tutoriel");t.id="btn-tuto";t.style.cssText="display:block;margin:18px auto 0";t.onclick=()=>lancerTuto();z.appendChild(t);},0);
   if(!autres.length&&!ventes.length){m.appendChild(el("div","empty","Aucune vente pour l'instant.<br>Créez la première avec le bouton ci-dessus."));return;}
   // tableau de bord retiré de la page Ventes (le 26/11, pour recentrer l'app sur les ventes)
   m.appendChild(txt("h2","dash-titre","Toutes les ventes"));
-  const mien=v=>!!monPrenom&&normTxt(responsableDe(v))===normTxt(monPrenom);
-  const list=[...autres].sort((a,b)=>(mien(b)-mien(a))||(a.cloturee-b.cloturee)||(b.dateDebut||"").localeCompare(a.dateDebut||""));
-  if(list.some(mien))m.appendChild(txt("p","muted mes-ventes","⭐ Vos ventes (vendeur responsable) en premier"));
-  list.forEach(v=>{
+  const list=autres.filter(v=>!enTete.includes(v)).sort((a,b)=>(mien(b)-mien(a))||(a.cloturee-b.cloturee)||(b.dateDebut||"").localeCompare(a.dateDebut||""));
+  list.forEach(v=>m.appendChild(carteVente(v,mien(v))));
+}
+function carteVente(v,etoile){
     const t=txsOf(v.id);const ca=t.reduce((s,x)=>s+montant(x),0);
-    const c=el("button","card vente"+(mien(v)?" mienne":""),`<div class="row" style="align-items:flex-start">
-      <div style="min-width:0"><p style="font-weight:700">${mien(v)?"⭐ ":""}${esc(v.nom)}</p>
+    const c=el("button","card vente"+(etoile?" mienne":""),`<div class="row" style="align-items:flex-start">
+      <div style="min-width:0"><p style="font-weight:700">${etoile?"⭐ ":""}${esc(v.nom)}</p>
       <p class="muted">${esc(v.lieu)} · ${esc(periode(v))}</p></div>
       <span class="badge ${statutVente(v)[0]}">${statutVente(v)[1]}</span></div>
       <div class="row muted num" style="justify-content:flex-start;gap:16px"><span>${t.length} transaction${t.length>1?"s":""}</span><span><b style="color:var(--accent-ink)">${fmt(ca)}</b></span></div>`);
     c.onclick=()=>go("vente",v.id);
-    m.appendChild(c);
-  });
+    return c;
 }
 // ventes permanentes en tête de page : 🌐 site web, 🏰 domaine
 const ICONE_PERMANENTE=v=>v.id==="site-web"?"🌐":"🏰";
@@ -1717,7 +1723,7 @@ function renderTxList(m,t){
       ${clientOf(x).email?`<p class="muted" style="overflow-wrap:anywhere">✉️ ${esc(clientOf(x).email)}</p>`:""}
       <p class="muted">${esc(heure)}${x.vendeurPrenom?" · par "+esc(x.vendeurPrenom):""}</p></div>
       <div style="text-align:right"><p class="num" style="font-weight:800;color:var(--accent-ink);font-size:16px">${fmt(x.total)}</p>
-      <span class="badge closed">${esc(x.paiement)}</span>${x.remise?` <span class="badge famille">${esc(x.remise.type)} -${x.remise.taux} %</span>`:""}${x.type==="avoir"?' <span class="badge avoir">Avoir</span>':enAttente(x)?' <span class="badge attente">En attente de paiement</span>':x.annuleePar?' <span class="badge avoir">Annulée</span>':x.avoirs&&x.avoirs.length?' <span class="badge avoir">Annulée en partie</span>':""}</div></div>`;
+      <span class="badge closed">${esc(x.paiement)}</span>${x.remise?` <span class="badge famille">${esc(x.remise.type)} -${x.remise.taux} %</span>`:""}${x.type==="avoir"?' <span class="badge avoir">Remboursé - avoir</span>':enAttente(x)?' <span class="badge attente">En attente de paiement</span>':x.annuleePar?' <span class="badge avoir">Annulée</span>':x.avoirs&&x.avoirs.length?' <span class="badge avoir">Annulée en partie</span>':""}</div></div>`;
     (x.lignes||[]).forEach(l=>{h+=`<div class="tx-line num"><span>${esc(l.nom)} ${esc(l.format)}</span><span>${l.qte} × ${fmt(l.prix)}</span><b>${fmt(l.qte*l.prix)}</b></div>`;});
     const c=el("div","card",h);
     if(x.horsStock)c.appendChild(txt("p","envoi-etat ok","📦 Livraison en main propre, hors stock de la vente"));
@@ -1933,11 +1939,12 @@ function renderSaisie(m){
   const liv=el("label","check-papier livraison",`<input type="checkbox" id="sv-livraison"${sv.horsStock?" checked":""}> <span>📦 <b>Livraison en main propre</b> <small class="muted">(bouteilles livrées plus tard : elles ne sortent pas du stock de cette vente)</small></span>`);
   liv.querySelector("input").onchange=e=>{sv.horsStock=e.target.checked;renderLignes();};m.appendChild(liv);
   saisieProdCard=el("div","card");saisieProdCard.id="carte-produits";m.appendChild(saisieProdCard);renderLignes();
-  const cp=el("div","card",`<h2>Paiement</h2>`);cp.id="carte-paiement";const pm=el("div","pmts");
+  const cp=el("div","card",`<h2>Paiement</h2>`);cp.id="carte-paiement";const pm=el("div","pmts une-ligne");
   const choix=pmtsVente(v);if(!choix.some(([p])=>p===sv.pmt))sv.pmt=choix[0][0];
   if(v.association)cp.appendChild(txt("p","muted","Vente en Caisse centrale : l'organisateur encaisse, le domaine n'envoie pas de facture."));
   choix.forEach(([p,lab])=>{
-    const b=el("button","pmt"+(sv.pmt===p?" sel":""),lab);
+    const [ico,...mots]=lab.split(" ");
+    const b=el("button","pmt"+(sv.pmt===p?" sel":""),`<span class="pmt-ico" aria-hidden="true">${ico}</span><span>${mots.join(" ")}</span>`);
     b.onclick=()=>{sv.pmt=p;pm.querySelectorAll(".pmt").forEach(x=>x.classList.remove("sel"));b.classList.add("sel");updateTotal();
       const n=qs("#note-gratuit");if(n)n.hidden=!estGratuit(p);const f=qs("#case-famille");if(f)f.hidden=estGratuit(p);};
     pm.appendChild(b);
@@ -2542,7 +2549,7 @@ async function exportComptable(annee){
   const t=txs.filter(x=>x.facture&&x.source!=="site"&&x.paiement!=="Caisse centrale"&&!estGratuit(x.paiement)&&(!annee||String(x.date||"").startsWith(annee)))
     .sort((a,b)=>String(a.facture).localeCompare(String(b.facture)));
   const factures=t.map(x=>{const c=clientOf(x),v=ventes.find(w=>w.id===x.venteId)||{},env=(x.facture_envois||[]).slice(-1)[0];
-    return {"N° facture":x.facture,"Type":x.type==="avoir"?"Avoir":"Facture","Date":x.date?new Date(x.date).toLocaleDateString("fr-FR"):"",
+    return {"N° facture":x.facture,"Type":x.type==="avoir"?"Remboursé - avoir":"Facture","Date":x.date?new Date(x.date).toLocaleDateString("fr-FR"):"",
       "Vente":v.nom||"","Lieu":v.lieu||"","Client":c.pro?(c.raisonSociale||""):[c.prenom,c.nom].filter(Boolean).join(" ")||nomClient(x),"Type de client":c.pro?"Professionnel":"Particulier",
       "SIREN":c.siren||"","N° TVA client":c.tvaClient||"","Code postal":c.cp||"","Moyen de paiement":x.paiement||"",
       "Statut":x.type==="avoir"?"Avoir":virementAttendu(x)?"À régler (virement)":"Acquittée",
