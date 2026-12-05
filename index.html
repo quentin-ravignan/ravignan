@@ -1733,8 +1733,14 @@ function renderTxList(m,t){
     const doc=x.type==="avoir"?"Avoir":"Facture";
     if(x.type==="avoir"&&x.paiement==="CB"){const rs=x.remboursementSumUp;
       if(rs?.statut==="ok")c.appendChild(txt("p","envoi-etat ok",`💳 Remboursé via SumUp le ${new Date(rs.date).toLocaleDateString("fr-FR")} (${fmt(rs.montant)})`));
-      else if(canWrite){const p=txt("p","envoi-etat ko",rs?.statut==="erreur"?"⚠️ "+(rs.message||"Remboursement SumUp refusé")+" ":"💳 Pas encore remboursé sur la carte. ");
-        const b=el("button","link","Rembourser via SumUp");b.onclick=()=>rembourserSumUp(x.id);p.appendChild(b);c.appendChild(p);}}
+      else if(rs?.statut==="sans_objet")c.appendChild(txt("p","envoi-etat ok",`💳 Rien à rembourser : la carte n'avait pas été débitée${rs.par?" (noté par "+rs.par+")":""}`));
+      else if(canWrite){const o=txs.find(t=>t.id===x.annule);const manuel=o?.sumup?.manuel&&!o?.sumup?.code;
+        const p=txt("p","envoi-etat ko",rs?.statut==="erreur"?"⚠️ "+(rs.message||"Remboursement SumUp refusé")+" ":"💳 La carte du client n'est pas encore remboursée. "+(manuel?"(Paiement noté « reçu » à la main : vérifiez dans SumUp qu'il a bien été encaissé.) ":""));
+        const b=el("button","link","Rembourser la carte maintenant");b.title="Envoie la demande de remboursement à SumUp : la carte du client est recréditée, sans rien ouvrir";b.onclick=()=>rembourserSumUp(x.id);p.appendChild(b);
+        const n=el("button","link","Rien à rembourser");n.title="La carte n'avait pas été débitée (paiement SumUp jamais encaissé)";
+        n.onclick=async()=>{if(!await confirmer({titre:"Rien à rembourser ?",texte:"<p>À choisir seulement si SumUp n'a <b>jamais encaissé</b> ce paiement (il n'apparaît pas dans les ventes SumUp).</p>",bouton:"Oui, rien à rembourser"}))return;
+          try{await majTransaction(x.id,{remboursementSumUp:{statut:"sans_objet",date:new Date().toISOString(),par:monPrenom||myEmail}});render();}catch(e){flash(dbMessage(e));}};
+        p.appendChild(document.createTextNode(" · "));p.appendChild(n);c.appendChild(p);}}
     if(x.type==="avoir"&&x.annule){const o=txs.find(t=>t.id===x.annule);c.appendChild(txt("p","muted",(x.partiel?"Annule en partie la transaction":"Annule la transaction")+(o&&o.facture?" "+o.facture:"")+"."));}
     const act=el("div","row");act.style.cssText="justify-content:flex-start;gap:14px";
     if(enAttente(x)){c.classList.add("tx-attente");

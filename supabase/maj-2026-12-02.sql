@@ -4,7 +4,7 @@
 create or replace function public.maj_transaction(tx text, patch jsonb) returns void
 language plpgsql security definer set search_path = public as $$
 declare
-  autorises constant text[] := array['avoirs', 'annuleePar', 'virementRecu', 'livree'];
+  autorises constant text[] := array['avoirs', 'annuleePar', 'virementRecu', 'livree', 'remboursementSumUp'];
 begin
   if not public.est_membre() then raise exception 'réservé aux membres'; end if;
   if jsonb_typeof(patch) <> 'object' or exists (select 1 from jsonb_object_keys(patch) k where k <> all (autorises)) then
