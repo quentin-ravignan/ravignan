@@ -92,13 +92,13 @@ async function smsOvh(numero: string, message: string) {
   }
   // expéditeur : secret OVH_SMS_SENDER, sinon le premier expéditeur validé du compte (ex. RAVIGNAN).
   // Sans expéditeur, OVH envoie par numéro court, qui refuse les SMS contenant un lien.
-  // Si la clé OVH ne permet pas de lire la liste des expéditeurs, on tente RAVIGNAN (expéditeur déclaré du domaine).
+  // Si la clé OVH ne permet pas de lire la liste des expéditeurs, on tente Ravignan (expéditeur déclaré du domaine).
   let sender = Deno.env.get("OVH_SMS_SENDER");
   const etats: string[] = [];
   if (!sender) {
     const rl = await appelOvh("GET", `https://eu.api.ovh.com/1.0/sms/${service}/senders`).catch(() => null);
     const noms = rl && rl.ok ? await rl.json().catch(() => []) : null;
-    if (!Array.isArray(noms)) { etats.push(`liste des expéditeurs illisible (${rl ? rl.status : "réseau"})`); sender = "RAVIGNAN"; }
+    if (!Array.isArray(noms)) { etats.push(`liste des expéditeurs illisible (${rl ? rl.status : "réseau"})`); sender = "Ravignan"; }
     else for (const n of noms) {
       const d = await appelOvh("GET", `https://eu.api.ovh.com/1.0/sms/${service}/senders/${encodeURIComponent(n)}`).then((r) => r.json()).catch(() => ({}));
       etats.push(`${n} : ${d.status || "?"}`);
