@@ -1241,6 +1241,7 @@ function renderPlanningForm(m){
 function renderProdPicker(c){
   c.innerHTML=`<h2>Produits <span style="color:var(--accent)">(${nv.refs.length+nv.extras.length})</span></h2>
     <p class="muted">Touchez les produits emportés, puis indiquez leur stock et leur prix. Stock vide = sans limite.</p>`;
+  {const pz=el("div","",champProvenance("nv-prov",nv.provenance,"Provenance du stock emporté"));pz.querySelector("input").oninput=e=>{nv.provenance=e.target.value;};c.appendChild(pz);}
   const choisi=id=>nv.refs.some(r=>r.id===id);
   const basculer=p=>{if(choisi(p.id))nv.refs=nv.refs.filter(r=>r.id!==p.id);else nv.refs.push({id:p.id,nom:p.nom,format:p.format,prix:p.prix,stock:""});renderProdPicker(c);};
   const pastille=(p,lib)=>{const on=choisi(p.id);const b=el("button","chip produit"+(on?" sel":""),`${on?"✓ ":""}${esc(lib)} <small>${fmt(p.prix)}</small>`);b.type="button";b.setAttribute("aria-pressed",String(on));b.onclick=()=>basculer(p);return b;};
@@ -1343,8 +1344,9 @@ async function createVente(){
     qs("#st-"+sansStock[0].id)?.focus();
     return flash("Indiquez le stock emporté pour : "+sansStock.map(r=>r.nom+" ("+r.format+")").join(", ")+".");
   }
-  const refs=[...nv.refs.map(r=>({id:r.id,nom:r.nom,format:r.format,stock:Math.max(0,parseInt(r.stock)||0),prix:parseFloat(r.prix)||0})),
-              ...nv.extras.map(x=>({id:x.id,nom:x.nom,format:x.format,stock:Math.max(0,x.stock||0),prix:x.prix}))];
+  const prov=String(nv.provenance||"").trim(),avecProv=r=>r.provenance||prov?{provenance:r.provenance||prov}:{};
+  const refs=[...nv.refs.map(r=>({id:r.id,nom:r.nom,format:r.format,stock:Math.max(0,parseInt(r.stock)||0),prix:parseFloat(r.prix)||0,...avecProv(r)})),
+              ...nv.extras.map(x=>({id:x.id,nom:x.nom,format:x.format,stock:Math.max(0,x.stock||0),prix:x.prix,...avecProv(x)}))];
   const ancienne=nv.editId?ventes.find(x=>x.id===nv.editId):null;
   const id=ancienne?ancienne.id:"v"+uid();
   const v={...(String(nv.groupe||"").trim()?{groupe:String(nv.groupe).trim()}:{}),...(ancienne&&ancienne.planning?{planning:ancienne.planning}:{}),...(ancienne&&ancienne.permanente?{permanente:true,dateFin:""}:{}),nom:nv.nom.trim(),lieu:nv.lieu.trim(),dateDebut:nv.dateDebut,dateFin:nv.dateFin||nv.dateDebut,...(nv.association?{association:true}:{}),vendeurPrincipal:nv.vendeurs[0],vendeurs:nv.vendeurs,refs,cloturee:false,createdAt:ancienne?.createdAt||new Date().toISOString()};
@@ -1757,7 +1759,7 @@ function renderTxList(m,t){
       rl.onclick=()=>renvoyerFacture(x);act.appendChild(rl);
       c.appendChild(txt("p","envoi-etat "+(env.length||x.facturePapier?"ok":"ko"),x.facturePapier&&!env.length?"📄 Facture papier à remettre au client":env.length
         ?`${der.canal==="sms"?"💬":"📧"} ${doc} envoyé${x.type==="avoir"?"":"e"} le ${new Date(der.date).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}${der.a?" à "+der.a:""}${env.length>1?` (${env.length} envois)`:""}`
-        :`⚠️ ${doc} pas encore envoyé${x.type==="avoir"?"":"e"}${echecsEnvoi.has(x.id)?" : "+echecsEnvoi.get(x.id):""}`));}
+        :`⚠️ ${doc} pas encore envoyé${x.type==="avoir"?"":"e"}${echecsEnvoi.has(x.id)?" : "+echecsEnvoi.get(x.id):x.facture_echec?` : échec ${x.facture_echec.canal==="sms"?"du SMS":"de l'email"} le ${new Date(x.facture_echec.date).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})} (${x.facture_echec.message||"erreur"})`:""}`));}
     if(canWrite&&x.type!=="avoir"&&!x.annuleePar&&!enAttente(x)){const an=el("button","btn-annuler",x.avoirs&&x.avoirs.length?"✕ Annuler d'autres bouteilles":"✕ Annuler la vente (avoir)");an.onclick=()=>confirmerAnnulation(x);act.appendChild(an);}
     if(act.children.length)c.appendChild(act);
     m.appendChild(c);
@@ -1774,12 +1776,18 @@ async function virementRecu(x){
   catch(e){flash("Virement enregistré. Facture acquittée non envoyée : "+(e.message||"échec")+". Bouton « Renvoyer » sur la transaction.");}
   render();
 }
-async function reassortir(v,refId,qte){
+// provenance du stock (création de la vente, ajout d'un produit, réassort) : liste proposée + celles déjà utilisées, texte libre possible
+const PROVENANCES=["Chai du domaine","Château de Ravignan","Stock Paris","Retour d'une autre vente"];
+function provenancesConnues(){const s=new Set(PROVENANCES);ventes.forEach(v=>(v.refs||[]).forEach(r=>{if(r.provenance)s.add(r.provenance);(r.reassorts||[]).forEach(x=>{if(x.provenance)s.add(x.provenance);});}));return [...s];}
+function champProvenance(id,val,label="Provenance du stock"){
+  return `<div class="field"><label for="${id}">${label}</label><input id="${id}" list="${id}-l" autocomplete="off" placeholder="ex : Chai du domaine" value="${esc(val||"")}">
+    <datalist id="${id}-l">${provenancesConnues().map(p=>`<option value="${esc(p)}">`).join("")}</datalist></div>`;}
+async function reassortir(v,refId,qte,provenance=""){
   if(qte<=0||busy)return flash("Indiquez une quantité.");
   busy=true;
   try{
-    const refs=v.refs.map(r=>r.id!==refId?r:{...r,stock:(r.stock||0)+qte,reassorts:[...(r.reassorts||[]),{qte,date:new Date().toISOString(),par:sv.vendeur||store.get(VENDEUR_KEY)||monPrenom||""}]});
-    await db.collection("ventes").doc(v.id).update({refs});v.refs=refs;flash(`Réassort de ${qte} enregistré.`,"ok");
+    const refs=v.refs.map(r=>r.id!==refId?r:{...r,stock:(r.stock||0)+qte,reassorts:[...(r.reassorts||[]),{qte,date:new Date().toISOString(),par:sv.vendeur||store.get(VENDEUR_KEY)||monPrenom||"",...(String(provenance).trim()?{provenance:String(provenance).trim()}:{})}]});
+    await db.collection("ventes").doc(v.id).update({refs});v.refs=refs;flash(`Réassort de ${qte} enregistré${String(provenance).trim()?" ("+String(provenance).trim()+")":""}.`,"ok");
   }catch(e){flash(dbMessage(e));}
   finally{busy=false;render();}
 }
@@ -1787,8 +1795,8 @@ async function reassortir(v,refId,qte){
 function renderJournalStock(m,v){
   const ev=[];
   v.refs.forEach(r=>{const p=r.nom+" "+(r.format||"");
-    if(r.ajout)ev.push({date:r.ajout.date,par:r.ajout.par,ico:"🆕",txt:`${p} ajouté à la vente`,val:r.stock_initial!=null?"+"+r.stock_initial:""});
-    (r.reassorts||[]).forEach(x=>ev.push({date:x.date,par:x.par,ico:"📦",txt:`Réassort ${p}`,val:"+"+x.qte}));
+    if(r.ajout||r.provenance)ev.push({date:r.ajout?.date||v.createdAt,par:r.ajout?.par||"",ico:"🆕",txt:`${p} ajouté à la vente${r.provenance?" · "+r.provenance:""}`,val:r.stock_initial!=null?"+"+r.stock_initial:""});
+    (r.reassorts||[]).forEach(x=>ev.push({date:x.date,par:x.par,ico:"📦",txt:`Réassort ${p}${x.provenance?" · "+x.provenance:""}`,val:"+"+x.qte}));
     (r.corrections||[]).forEach(x=>ev.push({date:x.date,par:x.par,ico:"✏️",txt:`Stock modifié ${p}`,val:`${x.avant||"sans limite"} → ${x.apres}`}));
     (r.degustations||[]).forEach(x=>ev.push({date:x.date,par:x.par,ico:"🥃",txt:`Dégustation ${p}`,val:"-"+x.qte}));});
   if(!ev.length)return;
@@ -1831,7 +1839,7 @@ function renderStock(m,v){
     const ligneStock=el("div","stack",`<div class="row" style="font-size:14px"><span style="font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.nom)} ${esc(r.format)}</span>
       <span class="num" style="font-weight:700;white-space:nowrap;color:${col}">${esc(etat)}</span></div>
       ${illimite?"":`<div class="bar"><i style="width:${pct*100}%;background:${col}"></i></div>`}
-      <p class="muted num">${fmt(r.prix)} / unité${illimite?"":" · "+vendu+" vendu"+(vendu>1?"s":"")}${(r.reassorts||[]).length?" · réassort +"+r.reassorts.reduce((s,x)=>s+x.qte,0):""}${deg?" · "+deg+" en dégustation":""}${(r.corrections||[]).length?" · corrigé le "+new Date(r.corrections.at(-1).date).toLocaleDateString("fr-FR"):""}</p>`);
+      <p class="muted num">${fmt(r.prix)} / unité${r.provenance?" · "+esc(r.provenance):""}${illimite?"":" · "+vendu+" vendu"+(vendu>1?"s":"")}${(r.reassorts||[]).length?" · réassort +"+r.reassorts.reduce((s,x)=>s+x.qte,0):""}${deg?" · "+deg+" en dégustation":""}${(r.corrections||[]).length?" · corrigé le "+new Date(r.corrections.at(-1).date).toLocaleDateString("fr-FR"):""}</p>`);
     c.appendChild(ligneStock);
     if((r.degustations||[]).length&&!v.cloturee&&canWrite){const dl=el("div","degu-liste");
       r.degustations.forEach((dg,k)=>{const ch=el("span","chip",`🥃 ${dg.qte} · ${dg.date?new Date(dg.date).toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit"}):""}${dg.par?" · "+esc(dg.par):""}`);
@@ -1843,8 +1851,10 @@ function renderStock(m,v){
       c.appendChild(dl);}
     if(!v.cloturee&&canWrite){const f=el("form","row stock-actions");f.style.cssText="justify-content:flex-start;gap:6px;flex-wrap:wrap";
       const q=el("input");q.type="number";q.min="1";q.inputMode="numeric";q.placeholder="Qté";q.setAttribute("aria-label","Quantité à réassortir");q.style.cssText="width:80px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit;background:var(--surface);color:var(--fg)";
-      const b=el("button","btn ghost sm","+ Réassort");b.type="submit";f.appendChild(q);f.appendChild(b);
-      f.onsubmit=e=>{e.preventDefault();reassortir(v,r.id,parseInt(q.value)||0);};
+      const pv=el("input");pv.setAttribute("list","prov-"+r.id);pv.placeholder="Provenance";pv.autocomplete="off";pv.setAttribute("aria-label","Provenance du réassort");pv.style.cssText="width:150px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit;background:var(--surface);color:var(--fg)";
+      const pl=el("datalist");pl.id="prov-"+r.id;pl.innerHTML=provenancesConnues().map(p=>`<option value="${esc(p)}">`).join("");
+      const b=el("button","btn ghost sm","+ Réassort");b.type="submit";f.appendChild(q);f.appendChild(pv);f.appendChild(pl);f.appendChild(b);
+      f.onsubmit=e=>{e.preventDefault();reassortir(v,r.id,parseInt(q.value)||0,pv.value);};
       const mod=el("button","btn ghost sm","✏️ Modifier");mod.type="button";f.appendChild(mod);
       const dg=el("button","btn ghost sm","🥃 Dégustation");dg.type="button";f.appendChild(dg);
       if(peutGerer(v)){const rt=el("button","btn ghost sm","🗑️ Retirer");rt.type="button";rt.style.color="var(--bad)";
@@ -1896,6 +1906,7 @@ function formAjoutProduit(v){
       <div class="field"><label for="ap-fmt">Format</label><input id="ap-fmt" placeholder="70cl"></div></div>
     <div class="grid2"><div class="field"><label for="ap-qte">Quantité ajoutée</label><input id="ap-qte" type="number" min="1" inputmode="numeric" required placeholder="ex : 6"></div>
       <div class="field"><label for="ap-px">Prix de vente (€)</label><input id="ap-px" type="number" min="0" step="0.5" inputmode="decimal" required></div></div>
+    ${champProvenance("ap-prov","")}
     <p class="muted" id="ap-info"></p>
     <div class="row" style="justify-content:flex-start;gap:8px"><button class="btn go sm" type="submit">Ajouter au stock</button><button class="btn ghost sm" type="button" id="ap-annuler">Annuler</button></div>`;
   const sel=f.querySelector("#ap-prod"),libre=f.querySelector("#ap-libre"),px=f.querySelector("#ap-px"),info=f.querySelector("#ap-info");
@@ -1910,13 +1921,14 @@ function formAjoutProduit(v){
   f.onsubmit=async e=>{
     e.preventDefault();
     const qte=parseInt(f.querySelector("#ap-qte").value)||0;if(qte<=0)return flash("Indiquez la quantité ajoutée.");
-    if(v.refs.some(r=>r.id===sel.value))return reassortir(v,sel.value,qte);
+    const prov=f.querySelector("#ap-prov").value.trim();
+    if(v.refs.some(r=>r.id===sel.value))return reassortir(v,sel.value,qte,prov);
     let ref;
     if(sel.value==="libre"){
       const nom=f.querySelector("#ap-nom").value.trim();if(!nom)return flash("Indiquez le nom du produit.");
       ref={id:"x"+uid(),nom,format:f.querySelector("#ap-fmt").value.trim()};
     }else{const p=cat.find(x=>x.id===sel.value);if(!p)return flash("Choisissez un produit.");ref={id:p.id,nom:p.nom,format:p.format};}
-    ref.prix=parseFloat(px.value)||0;ref.stock=qte;ref.stock_initial=qte;
+    ref.prix=parseFloat(px.value)||0;ref.stock=qte;ref.stock_initial=qte;if(prov)ref.provenance=prov;
     ref.ajout={date:new Date().toISOString(),par:monPrenom||store.get(VENDEUR_KEY)||""};
     if(busy)return;busy=true;
     try{const refs=[...v.refs,ref];await db.collection("ventes").doc(v.id).update({refs});v.refs=refs;flash(`${ref.nom} ${ref.format} ajouté : ${qte} en stock.`,"ok");}
@@ -1942,7 +1954,7 @@ function renderSaisie(m){
   if(!monPrenom)dessinerVendeur();
   const cc=el("div","card");cc.id="carte-client";m.appendChild(cc);dessinerClientCaisse(cc);
   // livraison en main propre : les bouteilles seront livrées plus tard, elles ne sortent pas du stock de la vente
-  const liv=el("label","check-papier livraison",`<input type="checkbox" id="sv-livraison"${sv.horsStock?" checked":""}> <span>📦 <b>Livraison en main propre</b> <small class="muted">(bouteilles livrées plus tard : elles ne sortent pas du stock de cette vente)</small></span>`);
+  const liv=el("label","check-papier livraison",`<input type="checkbox" id="sv-livraison"${sv.horsStock?" checked":""}> <span>📦 <b>Livraison en main propre</b> <small class="muted">Uniquement si les bouteilles sont livrées plus tard (elles ne sortent pas du stock de cette vente)</small></span>`);
   liv.querySelector("input").onchange=e=>{sv.horsStock=e.target.checked;renderLignes();};m.appendChild(liv);
   saisieProdCard=el("div","card");saisieProdCard.id="carte-produits";m.appendChild(saisieProdCard);renderLignes();
   const cp=el("div","card",`<h2>Paiement</h2>`);cp.id="carte-paiement";const pm=el("div","pmts une-ligne");
@@ -1972,14 +1984,20 @@ function dessinerClientCaisse(cc){
   cc.innerHTML="<h2>Client</h2>";
   const c=sv.client;if(c.nouveau===undefined&&!c.existant)c.nouveau=!estMembre; // sans connexion : nouveau client par défaut
   if(c.existant){
-    const r=el("div","client-choisi");const t=el("div");t.appendChild(txt("b","",[c.prenom,c.nom].filter(Boolean).join(" ")));
+    const r=el("div","client-choisi");const t=el("div");t.appendChild(txt("b","",[c.prenom,c.nom].filter(Boolean).join(" ")||c.raisonSociale||"Client sans nom"));
     t.appendChild(txt("p","muted",[c.email,c.tel].filter(Boolean).join(" · ")||"Pas de coordonnées"));r.appendChild(t);
     const ch=el("button","link","Changer");ch.onclick=()=>{sv.client={nom:"",prenom:"",tel:"",email:"",cp:"",papier:false};dessinerClientCaisse(cc);};r.appendChild(ch);
     cc.appendChild(r);
-    // client connu sans email : on peut le compléter ici
-    if(c.sansCoord===undefined)c.sansCoord=!emailOk(c.email);
-    if(c.sansCoord){const g=el("div","stack",`<div class="field"><label for="cl-email">Email *</label><input id="cl-email" type="email" autocomplete="off" placeholder="pour envoyer la facture"></div>
-      <div class="field"><label for="cl-tel">Portable</label><input id="cl-tel" type="tel" autocomplete="off" placeholder="facultatif"></div>`);
+    // fiche sans prénom ou nom : à compléter ici (la fiche du fichier clients est mise à jour avec la transaction)
+    if(c.sansNom===undefined)c.sansNom=!c.pro&&(!String(c.prenom||"").trim()||!String(c.nom||"").trim());
+    if(c.sansNom){cc.appendChild(txt("p","msg info","✍️ Fiche incomplète : indiquez le prénom et le nom du client. Sa fiche sera mise à jour avec la vente."));
+      const g=el("div","grid2",`<div class="field"><label for="cl-pre">Prénom *</label><input id="cl-pre" autocomplete="off"></div><div class="field"><label for="cl-nom">Nom *</label><input id="cl-nom" autocomplete="off"></div>`);
+      [["cl-pre","prenom"],["cl-nom","nom"]].forEach(([id,k])=>{const i=g.querySelector("#"+id);i.value=c[k]||"";i.oninput=e=>{c[k]=e.target.value;e.target.classList.remove("invalide");};});
+      cc.appendChild(g);}
+    // client connu sans email ni portable : on le complète ici
+    if(c.sansCoord===undefined)c.sansCoord=!emailOk(c.email)&&!estPortable(c.tel);
+    if(c.sansCoord){const g=el("div","stack",`<p class="muted">Email ou portable obligatoire : la facture part par email, sinon par SMS.</p><div class="field"><label for="cl-email">Email</label><input id="cl-email" type="email" autocomplete="off" placeholder="pour envoyer la facture"></div>
+      <div class="field"><label for="cl-tel">Portable</label><input id="cl-tel" type="tel" autocomplete="off" placeholder="si pas d'email"></div>`);
       [["cl-email","email"],["cl-tel","tel"]].forEach(([id,k])=>{const i=g.querySelector("#"+id);i.value=c[k]||"";i.oninput=e=>{c[k]=e.target.value;e.target.classList.remove("invalide");};});
       cc.appendChild(g);}
     // code postal : demandé seulement s'il manque sur la fiche ; il y est ensuite gardé
@@ -2021,8 +2039,9 @@ function dessinerClientCaisse(cc){
     <div class="field"><label for="cl-nom">Nom du contact</label><input id="cl-nom" autocomplete="off" placeholder="facultatif"></div></div>`
     :`<div class="grid2"><div class="field"><label for="cl-pre">Prénom *</label><input id="cl-pre" autocomplete="off"></div>
     <div class="field"><label for="cl-nom">Nom *</label><input id="cl-nom" autocomplete="off"></div></div>`)+`
-    <div class="field"><label for="cl-email">Email *</label><input id="cl-email" type="email" autocomplete="off" placeholder="prenom@exemple.fr"></div>
-    <div class="field"><label for="cl-tel">Téléphone</label><input id="cl-tel" type="tel" autocomplete="off" placeholder="facultatif"></div>
+    <p class="muted">Email ou portable obligatoire : la facture part par email, sinon par SMS.</p>
+    <div class="field"><label for="cl-email">Email</label><input id="cl-email" type="email" autocomplete="off" placeholder="prenom@exemple.fr"></div>
+    <div class="field"><label for="cl-tel">Portable</label><input id="cl-tel" type="tel" autocomplete="off" placeholder="si pas d'email"></div>
     <div class="field"><label for="cl-adresse">Adresse</label><input id="cl-adresse" autocomplete="off" placeholder="facultatif, imprimée sur la facture"></div>
     <div class="grid2"><div class="field"><label for="cl-cp">Code postal *</label><input id="cl-cp" autocomplete="off" inputmode="numeric" maxlength="10" placeholder="ex : 40190"></div>
     <div class="field"><label for="cl-ville">Ville</label><input id="cl-ville" autocomplete="off" placeholder="facultatif"></div></div>`);
@@ -2041,9 +2060,7 @@ function casePapier(c){
     :`<input type="checkbox" id="cl-opposition"> <span>Le client ne souhaite pas recevoir d'informations du domaine</span>`);
   const oi=op.querySelector("input");oi.checked=asso?!!c.optin:!!c.opposition;oi.onchange=e=>{if(asso)c.optin=e.target.checked;else c.opposition=e.target.checked;};
 
-  const l=el("label","check-papier",`<input type="checkbox" id="cl-papier"> <span>🚫 Pas d'email <small class="muted">(facture par SMS si un portable est indiqué, sinon facture papier)</small></span>`);
-  const i=l.querySelector("input");i.checked=!!c.papier;i.onchange=e=>{c.papier=e.target.checked;};
-  const w=el("div");w.appendChild(l);w.appendChild(op);w.appendChild(info);return w;
+  const w=el("div");w.appendChild(op);w.appendChild(info);return w;
 }
 function resteDispo(v,ref){ // stock restant hors panier en cours (ventes et dégustation) ; Infinity si sans limite
   if(!ref.stock)return Infinity;
@@ -2251,7 +2268,7 @@ async function envoyerFactureEmail(x,blob){
   let msg=data&&data.erreur;if(error){try{msg=(await error.context.json()).erreur;}catch(e){}}
   if(data&&data.lien)x.facture_lien=data.lien;
   if(error||!data||!data.ok){const m=msg||"L'envoi a échoué.";echecsEnvoi.set(x.id,m);const er=new Error(m);if(data&&data.lien){er.lien=data.lien;er.tel=data.tel;}throw er;}
-  echecsEnvoi.delete(x.id);
+  echecsEnvoi.delete(x.id);delete x.facture_echec;
   x.facture_envois=[...(x.facture_envois||[]),{date:new Date().toISOString(),a:data.a,canal:data.canal||"email"}];
   return data.a;
 }
@@ -2451,6 +2468,11 @@ async function ouvrirFacture(id,auto){
   }catch(e){console.error(e);etat.textContent="La facture n'a pas pu être préparée. Vérifiez la connexion et réessayez.";}
   const f=el("button","btn ghost full","Fermer");f.onclick=fermer;sh.appendChild(f);
 }
+// erreur sur un champ de la caisse : on y remonte (le message reste visible) et on le met en évidence
+function erreurChamp(id,msg){const i=id&&qs("#"+id);
+  if(i){i.classList.add("invalide");i.scrollIntoView({behavior:"smooth",block:"center"});setTimeout(()=>i.focus({preventScroll:true}),350);}
+  else qs("#carte-client")?.scrollIntoView({behavior:"smooth",block:"start"});
+  flash(msg);return false;}
 async function submitTx(){
   if(busy)return;
   ouvrirAudio();
@@ -2463,14 +2485,15 @@ async function submitTx(){
     const pris=new Set(txs.filter(x=>x.venteId===v.id&&x.anonyme).map(x=>clientOf(x).nom));let n=pris.size+1;
     while(pris.has(`${base}_client_anonyme_${String(n).padStart(3,"0")}`))n++;return `${base}_client_anonyme_${String(n).padStart(3,"0")}`;};
   if(anonyme)sv.client={...sv.client,prenom:"",nom:nomAnonyme(),email:"",tel:"",cp:"",adresse:"",ville:"",pro:false,papier:true,optin:false};
-  if(!gratuit&&sv.client.pro&&!String(sv.client.raisonSociale||"").trim()){qs("#cl-rs")?.classList.add("invalide");return flash("Indiquez la raison sociale du client.");}
-  if(!gratuit&&!anonyme&&!sv.client.pro&&(!sv.client.prenom.trim()||!sv.client.nom.trim()))return flash(sv.client.nouveau||sv.client.existant?"Indiquez le prénom et le nom du client.":"Choisissez un client existant ou « Nouveau client ».");
-  if(!gratuit&&sv.client.email.trim()&&!emailOk(sv.client.email)){qs("#cl-email")?.classList.add("invalide");return flash("L'email du client n'est pas valide.");}
-  if(!gratuit&&!centrale&&!sv.client.papier&&!emailOk(sv.client.email)){
-    (qs("#cl-email")||qs("#cl-papier"))?.classList.add("invalide");qs("#cl-email")?.focus();
-    return flash("Indiquez l'email du client, ou cochez « Pas d'email ».");}
-  if(centrale&&v.association&&sv.client.optin&&!emailOk(sv.client.email)){qs("#cl-email")?.classList.add("invalide");return flash("Le client accepte nos informations : indiquez son email.");}
-  if(!gratuit&&!centrale&&!anonyme&&!/^[A-Za-z0-9][A-Za-z0-9 -]{2,9}$/.test(String(sv.client.cp||"").trim())){qs("#cl-cp")?.classList.add("invalide");qs("#cl-cp")?.focus();return flash("Indiquez le code postal du client.");}
+  sv.client.papier=false; // plus de case « Pas d'email » : email ou portable obligatoires
+  if(!gratuit&&sv.client.pro&&!String(sv.client.raisonSociale||"").trim())return erreurChamp("cl-rs","Indiquez la raison sociale du client.");
+  if(!gratuit&&!anonyme&&!sv.client.pro&&(!sv.client.prenom.trim()||!sv.client.nom.trim()))
+    return sv.client.nouveau||sv.client.existant?erreurChamp(!sv.client.prenom.trim()?"cl-pre":"cl-nom","Indiquez le prénom et le nom du client."):erreurChamp("","Choisissez un client existant ou « Nouveau client ».");
+  if(!gratuit&&sv.client.email.trim()&&!emailOk(sv.client.email))return erreurChamp("cl-email","L'email du client n'est pas valide.");
+  if(!gratuit&&!centrale&&!anonyme&&!emailOk(sv.client.email)&&!estPortable(sv.client.tel))
+    return erreurChamp("cl-email","Indiquez l'email ou le portable du client, pour lui envoyer sa facture.");
+  if(centrale&&v.association&&sv.client.optin&&!emailOk(sv.client.email))return erreurChamp("cl-email","Le client accepte nos informations : indiquez son email.");
+  if(!gratuit&&!centrale&&!anonyme&&!/^[A-Za-z0-9][A-Za-z0-9 -]{2,9}$/.test(String(sv.client.cp||"").trim()))return erreurChamp("cl-cp","Indiquez le code postal du client.");
   if(!sv.lignes.length)return flash("Ajoutez au moins un produit.");
   // jamais de stock négatif (sauf livraison en main propre, hors stock de la vente) ; contrôlé sur les ventes à jour
   if(!sv.horsStock){for(const l of sv.lignes){if(l.libre||l.commande)continue;const ref=v.refs.find(r=>r.id===l.refId);if(!ref)continue;const dispo=resteDispo(v,ref);
@@ -2493,7 +2516,9 @@ async function submitTx(){
     await db.collection("transactions").doc(id).set(tx);
     try{await db.collection("clients").doc(id).set({...contact,venteId:v.id,date:tx.date});}
     catch(e){flash("Vente enregistrée, mais les coordonnées du client n'ont pas pu l'être.");}
-    if(sv.client.crmId&&!sv.client.cpConnu&&contact.cp){const f=crm.find(c=>c.id===sv.client.crmId);if(f&&!f.cp){try{await db.collection("crm").doc(f.id).update({cp:contact.cp});f.cp=contact.cp;}catch(e){}}}
+    if(sv.client.crmId){const f=crm.find(c=>c.id===sv.client.crmId);
+      if(f){const patch={};["prenom","nom","cp","email","tel","ville","adresse"].forEach(k=>{const val=String(contact[k]||"").trim();if(val&&!String(f[k]||"").trim())patch[k]=val;});
+        if(Object.keys(patch).length){try{await db.collection("crm").doc(f.id).update(patch);Object.assign(f,patch);}catch(e){}}}}
     store.set(VENDEUR_KEY,sv.vendeur.trim());
     if(!txs.find(x=>x.id===id))txs.push({id,...tx});
     sv=blankSv();horsOpen=false;

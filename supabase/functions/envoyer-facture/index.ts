@@ -92,12 +92,17 @@ async function smsOvh(numero: string, message: string) {
   }
   // expéditeur : secret OVH_SMS_SENDER, sinon le premier expéditeur validé du compte (ex. RAVIGNAN).
   // Sans expéditeur, OVH envoie par numéro court, qui refuse les SMS contenant un lien.
+  // Si la clé OVH ne permet pas de lire la liste des expéditeurs, on tente RAVIGNAN (expéditeur déclaré du domaine).
   let sender = Deno.env.get("OVH_SMS_SENDER");
+  const etats: string[] = [];
   if (!sender) {
-    const noms = await appelOvh("GET", `https://eu.api.ovh.com/1.0/sms/${service}/senders`).then((r) => r.json()).catch(() => []);
-    for (const n of Array.isArray(noms) ? noms : []) {
+    const rl = await appelOvh("GET", `https://eu.api.ovh.com/1.0/sms/${service}/senders`).catch(() => null);
+    const noms = rl && rl.ok ? await rl.json().catch(() => []) : null;
+    if (!Array.isArray(noms)) { etats.push(`liste des expéditeurs illisible (${rl ? rl.status : "réseau"})`); sender = "RAVIGNAN"; }
+    else for (const n of noms) {
       const d = await appelOvh("GET", `https://eu.api.ovh.com/1.0/sms/${service}/senders/${encodeURIComponent(n)}`).then((r) => r.json()).catch(() => ({}));
-      if (d.status === "enable") { sender = n; break; }
+      etats.push(`${n} : ${d.status || "?"}`);
+      if (d.status === "enable" && !/^\+?\d+$/.test(n)) { sender = n; break; }
     }
   }
   const url = `https://eu.api.ovh.com/1.0/sms/${service}/jobs`;
@@ -109,8 +114,10 @@ async function smsOvh(numero: string, message: string) {
   const res = await r.json().catch(() => ({}));
   if (!r.ok || (Array.isArray(res.invalidReceivers) && res.invalidReceivers.length)) {
     console.error("OVH", r.status, res);
+    const detail = etats.length ? ` (expéditeurs du compte : ${etats.join(", ")})` : "";
     if (!sender && /shortcode|contact information/i.test(String(res.message || "")))
-      throw new Error("OVH : aucun expéditeur validé (ex. RAVIGNAN) sur le compte SMS ; sans lui, OVH refuse les SMS avec un lien");
+      throw new Error("OVH : aucun expéditeur validé (ex. RAVIGNAN) sur le compte SMS ; sans lui, OVH refuse les SMS avec un lien" + (detail || " (aucun expéditeur déclaré)"));
+    if (detail) throw new Error("OVH : " + (res.message || "SMS refusé") + detail);
     throw new Error(res.message ? "OVH : " + res.message : "Le SMS n'est pas parti");
   }
 }
@@ -145,9 +152,14 @@ Deno.serve(async (req) => {
     const total = Number(t.data.total || 0).toFixed(2).replace(".", ",") + " €";
     const avoir = t.data.type === "avoir";
     const vendeur = String(t.data.vendeurPrenom || "");
-    const enregistrer = async (envoi: Record<string, string>, extra: Record<string, unknown> = {}) =>
-      await db.from("docs").update({ data: { ...t.data, ...extra, ...(envoi.a ? { facture_envois: [...envois, envoi] } : {}) }, updated_at: new Date().toISOString() })
-        .eq("collection", "transactions").eq("id", tx);
+    // envoi réussi : ajouté à facture_envois (et l’échec précédent effacé) ; échec : gardé dans facture_echec pour l’afficher sur la transaction
+    const enregistrer = async (envoi: Record<string, string>, extra: Record<string, unknown> = {}) => {
+      const data: Record<string, unknown> = { ...t.data, ...extra };
+      if (envoi.a) { data.facture_envois = [...envois, envoi]; delete data.facture_echec; }
+      await db.from("docs").update({ data, updated_at: new Date().toISOString() }).eq("collection", "transactions").eq("id", tx);
+    };
+    const echec = (canal: string, message: string, extra: Record<string, unknown> = {}) =>
+      enregistrer({}, { ...extra, facture_echec: { date: new Date().toISOString(), canal, message: message.slice(0, 300) } }).catch(() => {});
 
     if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       const user = Deno.env.get("GMAIL_USER")!;
@@ -182,12 +194,12 @@ Deno.serve(async (req) => {
         html: html(paragraphes, vendeur, desabo),
         ...(desabo ? { list: { unsubscribe: desabo } } : {}),
         attachments: [{ filename: `${avoir ? "Avoir" : "Facture"} ${num} - Château de Ravignan.pdf`, content: contenu, contentType: "application/pdf" }],
-      });
+      }).catch(async (e: Error) => { await echec("email", "email refusé (" + String(e?.message || "erreur").slice(0, 150) + ")"); throw e; });
       await enregistrer({ date: new Date().toISOString(), a: email, canal: "email" });
       return reponse({ ok: true, a: email, canal: "email", envois: envois.length + 1 });
     }
 
-    if (!tel) return reponse({ erreur: "Ni email ni portable pour ce client" }, 422);
+    if (!tel) { await echec(email ? "email" : "sms", email ? "email invalide : " + email : "ni email ni portable"); return reponse({ erreur: "Ni email ni portable pour ce client" }, 422); }
     // PDF rangé sous un nom aléatoire (le même à chaque renvoi), lien court /f/?k=…
     const code = /^[A-Za-z0-9]{16,40}$/.test(String(t.data.facture_code || "")) ? t.data.facture_code : codeAleatoire();
     const { error: eUp } = await db.storage.from("factures").upload(code + ".pdf", contenu, { contentType: "application/pdf", upsert: true });
@@ -198,7 +210,7 @@ Deno.serve(async (req) => {
     try {
       await smsOvh(tel, message);
     } catch (e) {
-      await enregistrer({}, { facture_code: code });
+      await echec("sms", (e as Error).message, { facture_code: code });
       return reponse({ ok: false, erreur: (e as Error).message, lien, tel, canal: "sms" });
     }
     await enregistrer({ date: new Date().toISOString(), a: tel, canal: "sms" }, { facture_code: code });
