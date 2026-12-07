@@ -1550,8 +1550,7 @@ function renderVente(m){
   const tv=el("button",tab==="tx"?"active":"","Transactions"),ts=el("button",tab==="stock"?"active":"","Stocks"),tvd=el("button",tab==="vendeurs"?"active":"","Vendeurs");
   tv.onclick=()=>{tab="tx";render();};ts.onclick=()=>{tab="stock";render();};tvd.onclick=()=>{tab="vendeurs";render();};
   tabs.appendChild(tv);tabs.appendChild(ts);tabs.appendChild(tvd);m.appendChild(tabs);
-  if(tab==="tx")renderTxList(m,t);else if(tab==="vendeurs")renderParVendeur(m,t);else renderStock(m,v);
-  renderJournalStock(m,v);
+  if(tab==="tx")renderTxList(m,t);else if(tab==="vendeurs")renderParVendeur(m,t);else{renderStock(m,v);renderJournalStock(m,v);} // journal du stock : onglet Stocks seulement
   if(downloads&&isAdmin()){const e=el("button","btn ghost full","📊 Exporter en Excel (récap + détail) 🔑");e.onclick=()=>exportCSV(v);m.appendChild(e);}
   // suppression : libre tant qu'aucune transaction n'est saisie, réservée aux administrateurs ensuite
   if(v.permanente){}
@@ -1609,7 +1608,7 @@ async function supprimerVente(vid){
 }
 // suivi des caissiers : ce que chacun a encaissé, par moyen de paiement
 function renderParVendeur(m,t){
-  if(!t.length){m.appendChild(el("div","empty","Aucune transaction pour l'instant."));return;}
+  if(!t.length){m.appendChild(el("div","empty","Aucune vente enregistrée pour l'instant : le total par vendeur s'affichera ici."));return;}
   const parV={};t.forEach(x=>{const k=x.vendeurPrenom||"Non renseigné";(parV[k]=parV[k]||[]).push(x);});
   Object.entries(parV).sort((a,b)=>b[1].reduce((s,x)=>s+montant(x),0)-a[1].reduce((s,x)=>s+montant(x),0)).forEach(([nom,l])=>{
     const tot=l.reduce((s,x)=>s+montant(x),0),art=l.reduce((s,x)=>s+(x.lignes||[]).reduce((a,y)=>a+y.qte,0),0);
