@@ -476,7 +476,6 @@ input.invalide{border-color:var(--bad)!important;background:var(--bad-soft)!impo
 .ia-micro.ecoute{background:var(--bad);animation:ia-pulse 1s ease-in-out infinite}
 @keyframes ia-pulse{50%{transform:scale(1.08)}}
 @media (prefers-reduced-motion:reduce){.ia-micro.ecoute{animation:none}}
-.podium-card h2{margin-bottom:6px}
 .dash-tete{flex-wrap:wrap;gap:8px;align-items:center}.dash-tete h2{margin:0}
 .dash-per{display:flex;gap:4px;background:var(--sunk);border-radius:999px;padding:3px}
 .dash-per button{border:none;background:none;font:inherit;font-size:13px;font-weight:700;padding:5px 11px;border-radius:999px;color:var(--muted);cursor:pointer}
@@ -497,7 +496,6 @@ input.invalide{border-color:var(--bad)!important;background:var(--bad-soft)!impo
 .dash-boutique .row h3{margin:0}
 .avatar{width:28px;height:28px;border-radius:50%;object-fit:cover;display:inline-flex;align-items:center;justify-content:center;background:var(--accent-soft);color:var(--accent-ink);font-weight:800;font-size:13px;vertical-align:middle;margin-right:7px;flex:none}
 .avatar.mini{width:22px;height:22px;font-size:11px}
-.avatar.pod-av{width:46px;height:46px;font-size:19px;margin:0 0 4px;border:2px solid #fff;box-shadow:0 1px 5px rgba(60,25,20,.2)}
 .membre-photo{cursor:pointer;display:flex}.membre-photo .avatar{width:38px;height:38px;margin:0}
 .combo-opt .avatar,.chip .avatar{margin-right:2px}
 .confirm-texte p{margin:6px 0}
@@ -515,15 +513,6 @@ input.invalide{border-color:var(--bad)!important;background:var(--bad-soft)!impo
 .b2b-fiche textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;background:var(--surface);color:var(--fg)}
 .b2b-strat li{margin:4px 0}.b2b-strat h3{margin-top:16px}
 .dash-titre{margin:18px 2px 8px;font-size:15px}
-.podium{display:grid;grid-template-columns:repeat(3,1fr);align-items:end;gap:8px;width:100%;max-width:420px;margin:0 auto;box-sizing:border-box}
-.pod{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
-.pod-nom{font-weight:800;font-size:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pod-ca{font-size:12px;color:var(--muted)}
-.pod-marche{width:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:0;padding-top:6px;border-radius:10px 10px 0 0;background:var(--accent-soft);color:var(--accent-ink);border:1px solid var(--line);border-bottom:none}
-.pod-marche span{font-size:24px;line-height:1.1}.pod-marche b{font-size:15px}
-.p1 .pod-marche{height:92px;background:var(--accent);color:#fff;border-color:var(--accent)}
-.p2 .pod-marche{height:68px}.p3 .pod-marche{height:50px}
-.p1 .pod-nom{font-size:15px;color:var(--accent-ink)}
 .check-papier{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px;cursor:pointer}
 .check-papier input{width:18px;height:18px;accent-color:var(--accent)}
 .envoi-etat{font-size:12.5px;margin-top:6px}.envoi-etat.ok{color:var(--muted)}.envoi-etat.ko{color:var(--bad);font-weight:600}
@@ -577,8 +566,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
     <button class="nav-item" data-nav="home"><span class="nav-ico" aria-hidden="true">🍷</span>Événements</button>
     <button class="nav-item" data-nav="clients"><span class="nav-ico" aria-hidden="true">👥</span>Clients</button>
     <button class="nav-item" data-nav="tdb"><span class="nav-ico" aria-hidden="true">📊</span>Tableau de bord</button>
-    <button class="nav-item" data-nav="aide"><span class="nav-ico" aria-hidden="true">💬</span>Aide à la vente</button>
-    <button class="nav-item" data-nav="degustation"><span class="nav-ico" aria-hidden="true">🥃</span>Notes de dégustation</button>
+    <button class="nav-item" data-nav="aide"><span class="nav-ico" aria-hidden="true">🥃</span>Dégustation et aide à la vente</button>
     <button class="nav-item" data-nav="benchmark"><span class="nav-ico" aria-hidden="true">📈</span>Benchmark</button>
     <button class="nav-item" data-nav="genealogie" hidden><span class="nav-ico" aria-hidden="true">🌳</span>Généalogie<span class="nav-cle" title="Réservé aux administrateurs" aria-label="réservé aux administrateurs">🔑</span></button>
     <button class="nav-item" data-nav="chambres" hidden><span class="nav-ico" aria-hidden="true">🏰</span>Plan du Château<span class="nav-cle" title="Réservé aux administrateurs" aria-label="réservé aux administrateurs">🔑</span></button>
@@ -750,7 +738,7 @@ function dessinerPage(){
     else if(page==="new-vente"&&nv.editId){const id=nv.editId;nv=blankNv();go("vente",id);}
     else{if(page==="new-vente")nv=blankNv();go("home");}
   };
-  const titles={tdb:"Tableau de bord",home:"Événements","new-vente":nv.editId?((ventes.find(x=>x.id===nv.editId)?.refs||[]).length||nv.editId==="site-web"?"Modifier l'événement":"Préparer l'événement"):"Nouvel événement",vente:getVente()?.nom||"Événement",saisie:"Nouvelle vente",admin:"Administration",chambres:"Plan du Château",aide:"Aide à la vente",degustation:"Notes de dégustation",region:"Région et domaines",benchmark:"Benchmark",genealogie:"Généalogie",clients:"Clients"};
+  const titles={tdb:"Tableau de bord",home:"Événements","new-vente":nv.editId?((ventes.find(x=>x.id===nv.editId)?.refs||[]).length||nv.editId==="site-web"?"Modifier l'événement":"Préparer l'événement"):"Nouvel événement",vente:getVente()?.nom||"Événement",saisie:"Nouvelle vente",admin:"Administration",chambres:"Plan du Château",aide:"Dégustation et aide à la vente",degustation:"Notes de dégustation",region:"Région et domaines",benchmark:"Benchmark",genealogie:"Généalogie",clients:"Clients"};
   qs("#hdr-title").textContent=titles[page]||"Domaine de Ravignan";
   updateNav();
   const m=qs("#main");m.innerHTML="";saisieProdCard=null;
@@ -765,7 +753,7 @@ function dessinerPage(){
   else if(page==="tdb")renderTableauDeBord(m);
   else if(page==="genealogie")renderGenealogie(m);
   else if(page==="aide")renderAide(m);
-  else if(page==="degustation")renderDegustation(m);
+  else if(page==="degustation"){page="aide";render();} // ancienne page, fusionnée dans l'aide à la vente
   else if(page==="benchmark")renderBenchmark(m);
   else if(page==="chambres")renderChambres(m);
   else if(page==="b2b"){if(!isAdmin()){page="home";render();}else if(typeof renderB2B==="function")renderB2B(m);else m.appendChild(el("div","empty","Chargement…"));}
@@ -1025,7 +1013,6 @@ function renderDashboard(m){
       r.innerHTML=`<span class="dash-rang">${i<3?["🥇","🥈","🥉"][i]:i+1}</span><span class="dash-nom" title="${esc(nom)}">${avec?avatar(nom,"mini"):""}${esc(nom)}${detail?` <small class="muted">${esc(detail)}</small>`:""}</span><b class="num">${format(val)}</b><span class="dash-barre"><i style="width:${Math.max(2,val/max*100).toFixed(1)}%"></i></span>`;
       b.appendChild(r);});
     return b;};
-  const parV={};t.forEach(x=>{const n=(x.vendeurPrenom||"").trim();if(n&&x.source!=="site"&&!estGratuit(x.paiement))parV[n]=(parV[n]||0)+montant(x);});
   const parP={};t.filter(x=>!estGratuit(x.paiement)).forEach(x=>(x.lignes||[]).forEach(l=>{const n=[l.nom,l.format].filter(Boolean).join(" ");parP[n]=(parP[n]||0)+(l.qte||0);}));
   const parVente={};t.forEach(x=>{parVente[x.venteId]=(parVente[x.venteId]||0)+montant(x);});
   const top=(o,n=5)=>Object.entries(o).filter(e=>e[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,n);
@@ -1561,18 +1548,6 @@ function renderVente(m){
   if(!v.cloturee&&!v.permanente&&canWrite&&!peutGerer(v))m.appendChild(txt("p","muted",`Seul ${responsableDe(v)}, vendeur responsable, ou un administrateur peut modifier ou clôturer cet événement.`));
 }
 
-// podium des 3 meilleurs vendeurs de la vente (chiffre d'affaires encaissé)
-function renderPodium(m,t){
-  const par={};t.forEach(x=>{const n=(x.vendeurPrenom||"").trim();if(n)par[n]=(par[n]||0)+montant(x);});
-  const top=Object.entries(par).filter(e=>e[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,3);
-  if(!top.length)return;
-  const p=el("div","podium");p.setAttribute("role","list");p.setAttribute("aria-label","Podium des vendeurs");
-  [[1,"🥈","p2"],[0,"🥇","p1"],[2,"🥉","p3"]].forEach(([i,med,cl])=>{const e=top[i];const d=el("div","pod "+cl);
-    if(e){d.setAttribute("role","listitem");d.setAttribute("aria-label",`${i+1}${i?"e":"er"} : ${e[0]}, ${fmt(e[1])}`);
-      d.innerHTML=`${avatar(e[0],"pod-av")}<span class="pod-nom" title="${esc(e[0])}">${esc(e[0].split(" ")[0])}</span><span class="pod-ca num">${fmt(e[1])}</span><div class="pod-marche"><span>${med}</span><b>${i+1}</b></div>`;}
-    p.appendChild(d);});
-  const c=el("div","card podium-card");c.appendChild(txt("h2","","🏆 Podium des vendeurs"));c.appendChild(p);m.appendChild(c);
-}
 // email de remerciement envoyé à tous les clients 7 jours après la fin de la vente (fonction « remerciements », tous les matins)
 function renderRemerciements(m,v,t){
   if(!t.some(x=>x.type!=="avoir"&&!estGratuit(x.paiement)))return;
@@ -3277,7 +3252,8 @@ const ICONES=[
   '<path d="M10 3h4v4l2 3v11H8V10l2-3z"/><path d="M8 14h8"/>'                          // bouteille
 ];
 const icone=i=>`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONES[i%ICONES.length]}</svg>`;
-function renderAide(m){pageContenu(m,"aide-vente",(z,d)=>{
+// les notes de dégustation en tête, puis les arguments de vente
+function renderAide(m){renderDegustation(m);pageContenu(m,"aide-vente",(z,d)=>{
   const hero=el("div","hero",`<img src="images/chai-bandeau.jpg" alt="Le chai du Château de Ravignan" loading="lazy"><div class="hero-txt"><p class="brand-mark" style="color:#f6d9b2">Aide à la vente</p><h2>Château de Ravignan, Bas-Armagnac</h2><p>Une famille, un domaine, un alambic de 1880. Des millésimes de 1981 à 2016.</p></div>`);
   z.appendChild(hero);
   if(d.arguments?.length){
@@ -4506,12 +4482,9 @@ async function iaRepondre(question){
     const bas=refs.filter(r=>r.stock&&resteDispo(v,r)<=2);
     return `L'événement « ${v.nom} » a ${iaPl(refs.length,"produit")}.${bas.length?` Attention, presque plus de : ${bas.map(etat).join(" ; ")}.`:" Aucun produit n'est presque épuisé."} Demandez-moi un millésime pour le détail.`;
   }
-  // vendeurs
-  if(a("vendeur","qui a vendu","qui a le plus","meilleur","classement")){
-    if(!v)return "Il n'y a aucun événement pour l'instant.";
-    const par={};tv.forEach(x=>{const n=x.vendeurPrenom||"Inconnu";par[n]=(par[n]||0)+montant(x);});
-    const cl=Object.entries(par).filter(x=>x[1]>0).sort((x,y)=>y[1]-x[1]);if(!cl.length)return `Personne n'a encore vendu sur « ${v.nom} ».`;
-    return `Sur « ${v.nom} », ${cl.slice(0,3).map(([n,m],i)=>`${i?"":"en tête "}${n} avec ${iaEur(m)}`).join(", puis ")}.`;
+  // vendeurs : pas de classement, seulement où trouver le total de chacun
+  if(a("vendeur","qui a vendu","qui a le plus","meilleur vendeur","classement")){
+    return "Je ne fais pas de classement des vendeurs. Le total encaissé par chacun se trouve dans l'onglet Vendeurs de l'événement.";
   }
   // client
   if(a("client","achete","a pris","dernier achat","commande")){
