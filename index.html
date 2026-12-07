@@ -566,7 +566,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
     <button class="nav-item" data-nav="home"><span class="nav-ico" aria-hidden="true">🍷</span>Événements</button>
     <button class="nav-item" data-nav="clients"><span class="nav-ico" aria-hidden="true">👥</span>Clients</button>
     <button class="nav-item" data-nav="tdb"><span class="nav-ico" aria-hidden="true">📊</span>Tableau de bord</button>
-    <button class="nav-item" data-nav="aide"><span class="nav-ico" aria-hidden="true">🥃</span>Dégustation et aide à la vente</button>
+    <button class="nav-item" data-nav="aide"><span class="nav-ico" aria-hidden="true">🥃</span>Notes de dégustation</button>
     <button class="nav-item" data-nav="benchmark"><span class="nav-ico" aria-hidden="true">📈</span>Benchmark</button>
     <button class="nav-item" data-nav="genealogie" hidden><span class="nav-ico" aria-hidden="true">🌳</span>Généalogie<span class="nav-cle" title="Réservé aux administrateurs" aria-label="réservé aux administrateurs">🔑</span></button>
     <button class="nav-item" data-nav="chambres" hidden><span class="nav-ico" aria-hidden="true">🏰</span>Plan du Château<span class="nav-cle" title="Réservé aux administrateurs" aria-label="réservé aux administrateurs">🔑</span></button>
@@ -738,7 +738,7 @@ function dessinerPage(){
     else if(page==="new-vente"&&nv.editId){const id=nv.editId;nv=blankNv();go("vente",id);}
     else{if(page==="new-vente")nv=blankNv();go("home");}
   };
-  const titles={tdb:"Tableau de bord",home:"Événements","new-vente":nv.editId?((ventes.find(x=>x.id===nv.editId)?.refs||[]).length||nv.editId==="site-web"?"Modifier l'événement":"Préparer l'événement"):"Nouvel événement",vente:getVente()?.nom||"Événement",saisie:"Nouvelle vente",admin:"Administration",chambres:"Plan du Château",aide:"Dégustation et aide à la vente",degustation:"Notes de dégustation",region:"Région et domaines",benchmark:"Benchmark",genealogie:"Généalogie",clients:"Clients"};
+  const titles={tdb:"Tableau de bord",home:"Événements","new-vente":nv.editId?((ventes.find(x=>x.id===nv.editId)?.refs||[]).length||nv.editId==="site-web"?"Modifier l'événement":"Préparer l'événement"):"Nouvel événement",vente:getVente()?.nom||"Événement",saisie:"Nouvelle vente",admin:"Administration",chambres:"Plan du Château",aide:"Notes de dégustation",degustation:"Notes de dégustation",region:"Région et domaines",benchmark:"Benchmark",genealogie:"Généalogie",clients:"Clients"};
   qs("#hdr-title").textContent=titles[page]||"Domaine de Ravignan";
   updateNav();
   const m=qs("#main");m.innerHTML="";saisieProdCard=null;
