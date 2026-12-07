@@ -574,7 +574,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 <div class="shell">
   <nav class="side" id="side" aria-label="Menu principal">
     <div class="brand"><img class="brand-logo" src="images/blason.jpg" alt="Blason de Ravignan" width="64" height="64"><span class="brand-mark">Armagnac</span><span class="brand-name">Domaine de Ravignan</span></div>
-    <button class="nav-item" data-nav="home"><span class="nav-ico" aria-hidden="true">🍷</span>Ventes</button>
+    <button class="nav-item" data-nav="home"><span class="nav-ico" aria-hidden="true">🍷</span>Événements</button>
     <button class="nav-item" data-nav="clients"><span class="nav-ico" aria-hidden="true">👥</span>Clients</button>
     <button class="nav-item" data-nav="tdb"><span class="nav-ico" aria-hidden="true">📊</span>Tableau de bord</button>
     <button class="nav-item" data-nav="aide"><span class="nav-ico" aria-hidden="true">💬</span>Aide à la vente</button>
@@ -654,7 +654,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const el=(tag,cls,html)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e;};
 const qs=s=>document.querySelector(s);
 const store={get(k){try{return localStorage.getItem(k)||"";}catch(e){return "";}},set(k,v){try{localStorage.setItem(k,v);}catch(e){}}};
-const periode=v=>v.permanente?(v.dateDebut?"Depuis le "+frDate(v.dateDebut):"Vente permanente"):frDate(v.dateDebut)+(v.dateFin&&v.dateFin!==v.dateDebut?" → "+frDate(v.dateFin):"");
+const periode=v=>v.permanente?(v.dateDebut?"Depuis le "+frDate(v.dateDebut):"Événement permanent"):frDate(v.dateDebut)+(v.dateFin&&v.dateFin!==v.dateDebut?" → "+frDate(v.dateFin):"");
 
 let db=null, downloads=null, canWrite=true;
 let ventes=[], txs=[], loaded={ventes:false,txs:false}, dbError=null;
@@ -721,7 +721,7 @@ function flash(text,kind="err"){
 function dbMessage(e){
   const c=e&&e.code;
   if(c==="invalid_argument")return "Cette action est réservée aux administrateurs.";
-  if(c==="quota_exceeded")return "La base est pleine. Supprimez d'anciennes ventes avant d'en ajouter.";
+  if(c==="quota_exceeded")return "La base est pleine. Supprimez d'anciens événements avant d'en ajouter.";
   return "L'enregistrement a échoué. Vérifiez la connexion et réessayez.";
 }
 
@@ -750,7 +750,7 @@ function dessinerPage(){
     else if(page==="new-vente"&&nv.editId){const id=nv.editId;nv=blankNv();go("vente",id);}
     else{if(page==="new-vente")nv=blankNv();go("home");}
   };
-  const titles={tdb:"Tableau de bord",home:"Ventes privées","new-vente":nv.editId?((ventes.find(x=>x.id===nv.editId)?.refs||[]).length||nv.editId==="site-web"?"Modifier la vente":"Préparer la vente"):"Nouvelle vente",vente:getVente()?.nom||"Vente",saisie:"Nouvelle transaction",admin:"Administration",chambres:"Plan du Château",aide:"Aide à la vente",degustation:"Notes de dégustation",region:"Région et domaines",benchmark:"Benchmark",genealogie:"Généalogie",clients:"Clients"};
+  const titles={tdb:"Tableau de bord",home:"Événements","new-vente":nv.editId?((ventes.find(x=>x.id===nv.editId)?.refs||[]).length||nv.editId==="site-web"?"Modifier l'événement":"Préparer l'événement"):"Nouvel événement",vente:getVente()?.nom||"Événement",saisie:"Nouvelle vente",admin:"Administration",chambres:"Plan du Château",aide:"Aide à la vente",degustation:"Notes de dégustation",region:"Région et domaines",benchmark:"Benchmark",genealogie:"Généalogie",clients:"Clients"};
   qs("#hdr-title").textContent=titles[page]||"Domaine de Ravignan";
   updateNav();
   const m=qs("#main");m.innerHTML="";saisieProdCard=null;
@@ -783,18 +783,18 @@ function renderHome(m){
   const autres=ventes.filter(v=>!v.permanente);
   const mien=v=>!!monPrenom&&normTxt(responsableDe(v))===normTxt(monPrenom);
   const enTete=autres.filter(v=>!v.cloturee&&(mien(v)||estVendeurDe(v))).sort((a,b)=>(a.dateDebut||"").localeCompare(b.dateDebut||""));
-  if(enTete.length){const z=el("div","mes-ventes-haut");z.appendChild(txt("h2","dash-titre","⭐ Vos ventes"));enTete.forEach(v=>z.appendChild(carteVente(v,true)));m.appendChild(z);}
+  if(enTete.length){const z=el("div","mes-ventes-haut");z.appendChild(txt("h2","dash-titre","⭐ Vos événements"));enTete.forEach(v=>z.appendChild(carteVente(v,true)));m.appendChild(z);}
   // 1. ventes permanentes : le site web et le domaine
   renderPermanentes(m); // site web : administrateurs ; Domaine : administrateurs et vendeurs de la vente
   // 2. frise des ventes : le mois passé et les 3 prochains mois
   renderFrise(m);
   // 3. nouvelle vente, puis le reste
-  if(canWrite){const b=el("button","btn primary full","+ Nouvelle vente");b.id="btn-nouvelle-vente";b.onclick=()=>go("new-vente");m.appendChild(b);}
+  if(canWrite){const b=el("button","btn primary full","+ Nouvel événement");b.id="btn-nouvelle-vente";b.onclick=()=>go("new-vente");m.appendChild(b);}
   else m.appendChild(el("div","msg info","Lecture seule : demandez au propriétaire de vous inviter comme Éditeur pour saisir des ventes."));
   setTimeout(()=>{if(page!=="home")return;const z=qs("#main");if(!z||qs("#btn-tuto"))return;const t=el("button","link","🎓 Revoir le tutoriel");t.id="btn-tuto";t.style.cssText="display:block;margin:18px auto 0";t.onclick=()=>lancerTuto();z.appendChild(t);},0);
-  if(!autres.length&&!ventes.length){m.appendChild(el("div","empty","Aucune vente pour l'instant.<br>Créez la première avec le bouton ci-dessus."));return;}
+  if(!autres.length&&!ventes.length){m.appendChild(el("div","empty","Aucun événement pour l'instant.<br>Créez le premier avec le bouton ci-dessus."));return;}
   // tableau de bord retiré de la page Ventes (le 26/11, pour recentrer l'app sur les ventes)
-  m.appendChild(txt("h2","dash-titre","Toutes les ventes"));
+  m.appendChild(txt("h2","dash-titre","Tous les événements"));
   const list=autres.filter(v=>!enTete.includes(v)).sort((a,b)=>(mien(b)-mien(a))||(a.cloturee-b.cloturee)||(b.dateDebut||"").localeCompare(a.dateDebut||""));
   list.forEach(v=>m.appendChild(carteVente(v,mien(v))));
 }
@@ -804,7 +804,7 @@ function carteVente(v,etoile){
       <div style="min-width:0"><p style="font-weight:700">${etoile?"⭐ ":""}${esc(v.nom)}</p>
       <p class="muted">${esc(v.lieu)} · ${esc(periode(v))}</p></div>
       <span class="badge ${statutVente(v)[0]}">${statutVente(v)[1]}</span></div>
-      <div class="row muted num" style="justify-content:flex-start;gap:16px"><span>${t.length} transaction${t.length>1?"s":""}</span><span><b style="color:var(--accent-ink)">${fmt(ca)}</b></span></div>`);
+      <div class="row muted num" style="justify-content:flex-start;gap:16px"><span>${t.length} vente${t.length>1?"s":""}</span><span><b style="color:var(--accent-ink)">${fmt(ca)}</b></span></div>`);
     c.onclick=()=>go("vente",v.id);
     return c;
 }
@@ -835,8 +835,8 @@ function renderFrise(m){
   const dans=ventes.filter(v=>!v.permanente&&v.dateDebut&&jourDe(v.dateFin||v.dateDebut)>=debut&&jourDe(v.dateDebut)<=fin)
     .sort((a,b)=>a.dateDebut.localeCompare(b.dateDebut)||(b.dateFin||"").localeCompare(a.dateFin||""));
   const c=el("div","card frise-carte");
-  c.appendChild(el("div","row",`<h2 style="margin:0">🗓️ Frise des ventes</h2><span class="muted">${esc(MOIS_COURTS[debut.getMonth()])} → ${esc(MOIS_COURTS[fin.getMonth()])} ${fin.getFullYear()}</span>`));
-  if(!dans.length){c.appendChild(txt("p","muted","Aucune vente sur cette période."));m.appendChild(c);return;}
+  c.appendChild(el("div","row",`<h2 style="margin:0">🗓️ Frise des événements</h2><span class="muted">${esc(MOIS_COURTS[debut.getMonth()])} → ${esc(MOIS_COURTS[fin.getMonth()])} ${fin.getFullYear()}</span>`));
+  if(!dans.length){c.appendChild(txt("p","muted","Aucun événement sur cette période."));m.appendChild(c);return;}
   // pistes : une vente par piste tant qu'elles se chevauchent
   const pistes=[];const pos=new Map();
   dans.forEach(v=>{const d=Math.max(0,Math.round((jourDe(v.dateDebut)-debut)/J)),f=Math.min(nbJ-1,Math.round((jourDe(v.dateFin||v.dateDebut)-debut)/J));
@@ -871,17 +871,17 @@ function lancerTuto(){
   // une vente ouverte pour montrer la transaction (sans rien enregistrer)
   const demo=[...ventes].filter(v=>!v.cloturee&&!v.permanente&&(v.refs||[]).length).sort((a,b)=>(b.dateDebut||"").localeCompare(a.dateDebut||""))[0];
   const etapes=[
-    {titre:`Bienvenue${monPrenom?" "+monPrenom.split(" ")[0]:""} ! 🍷`,texte:"En une minute, voici comment créer une vente puis encaisser un client. Rien n'est enregistré pendant la visite.",page:"home"},
-    {cible:"#btn-nouvelle-vente",titre:"1. Créer une vente",texte:"Touchez « + Nouvelle vente » : indiquez le nom, le lieu, les dates, les vendeurs, puis les bouteilles emportées et leur prix. Le premier vendeur choisi (★) est le responsable.",page:"home"},
-    {cible:".frise-carte, .card.vente",titre:"2. Ouvrir une vente",texte:"Toutes les ventes sont ici, sur la frise et dans la liste. Touchez une vente pour l'ouvrir.",page:"home"},
+    {titre:`Bienvenue${monPrenom?" "+monPrenom.split(" ")[0]:""} ! 🍷`,texte:"En une minute, voici comment créer un événement puis encaisser un client. Rien n'est enregistré pendant la visite.",page:"home"},
+    {cible:"#btn-nouvelle-vente",titre:"1. Créer un événement",texte:"Touchez « + Nouvel événement » : indiquez le nom, le lieu, les dates, les vendeurs, puis les bouteilles emportées et leur prix. Le premier vendeur choisi (★) est le responsable.",page:"home"},
+    {cible:".frise-carte, .card.vente",titre:"2. Ouvrir un événement",texte:"Tous les événements sont ici, sur la frise et dans la liste. Touchez un événement pour l'ouvrir.",page:"home"},
     ...(demo?[
-      {cible:"#btn-transaction",titre:"3. Encaisser un client",texte:"Dans la vente, touchez « + Transaction » à chaque client.",page:"vente",id:demo.id},
+      {cible:"#btn-transaction",titre:"3. Encaisser un client",texte:"Dans l'événement, touchez « + Vente » à chaque client.",page:"vente",id:demo.id},
       {cible:"#carte-client",titre:"4. Le client",texte:"Cherchez un client existant, créez-le (prénom, nom, email : la facture part toute seule), ou choisissez « Client anonyme » s'il ne veut pas donner ses coordonnées.",page:"saisie",id:demo.id},
       {cible:"#carte-produits",titre:"5. Les bouteilles",texte:"Touchez une bouteille pour l'ajouter, puis + ou − pour la quantité. 🎁 « Offert » pour une bouteille offerte. Plus de stock ? Elle passe en commande, à livrer.",page:"saisie",id:demo.id},
       {cible:"#carte-paiement",titre:"6. Le paiement",texte:"CB (l'app SumUp s'ouvre avec le montant), espèces, chèque ou virement. Cochez 👪 Famille pour la remise famille.",page:"saisie",id:demo.id},
-      {cible:"#btn-valider",titre:"7. Valider",texte:"« ✓ Valider la transaction » : le stock se met à jour et la facture part au client par email (ou SMS). C'est tout !",page:"saisie",id:demo.id}]
-    :[{titre:"3. Encaisser un client",texte:"Dans une vente, touchez « + Transaction » : choisissez le client, les bouteilles, le paiement, puis « Valider ». La facture part toute seule.",page:"home"}]),
-    {titre:"Bonnes ventes ! 🥂",texte:"Vous pouvez revoir ce tutoriel à tout moment : bouton « 🎓 Revoir le tutoriel » en bas de la page Ventes.",page:"home"}];
+      {cible:"#btn-valider",titre:"7. Valider",texte:"« ✓ Valider la vente » : le stock se met à jour et la facture part au client par email (ou SMS). C'est tout !",page:"saisie",id:demo.id}]
+    :[{titre:"3. Encaisser un client",texte:"Dans un événement, touchez « + Vente » : choisissez le client, les bouteilles, le paiement, puis « Valider ». La facture part toute seule.",page:"home"}]),
+    {titre:"Bonnes ventes ! 🥂",texte:"Vous pouvez revoir ce tutoriel à tout moment : bouton « 🎓 Revoir le tutoriel » en bas de la page Événements.",page:"home"}];
   tutoEtat={etapes,i:0};afficherEtapeTuto();
 }
 function fermerTuto(){qs(".tuto")?.remove();window.removeEventListener("resize",placerTuto);tutoEtat=null;try{localStorage.setItem(TUTO_KEY(),new Date().toISOString());}catch(e){}
@@ -922,13 +922,13 @@ function renderTableauDeBord(m){
   if(!loaded.ventes||!loaded.txs){m.appendChild(el("div","empty","Chargement…"));return;}
   renderDashboard(m);
   const g=el("div","tdb-grille");m.appendChild(g);
-  const cc=el("div","card tdb-bloc-carte",`<div class="row"><h2 style="margin:0">🗺️ Carte des ventes</h2><span class="muted" id="tdb-carte-etat"></span></div>
-    <div id="tdb-carte" class="tdb-carte" role="img" aria-label="Carte des ventes privées"></div>
-    <p class="muted tdb-legende"><span class="rond plein"></span>vente avec chiffre d'affaires (taille du rond = CA) <span class="rond creux"></span>vente à venir</p>`);
+  const cc=el("div","card tdb-bloc-carte",`<div class="row"><h2 style="margin:0">🗺️ Carte des événements</h2><span class="muted" id="tdb-carte-etat"></span></div>
+    <div id="tdb-carte" class="tdb-carte" role="img" aria-label="Carte des événements"></div>
+    <p class="muted tdb-legende"><span class="rond plein"></span>événement avec chiffre d'affaires (taille du rond = CA) <span class="rond creux"></span>événement à venir</p>`);
   g.appendChild(cc);
   const c1=el("div","card",`<h2>📈 Chiffre d'affaires par mois</h2><p class="muted">12 derniers mois</p><div class="tdb-graph"><canvas id="g-mois" aria-label="Chiffre d'affaires par mois"></canvas></div>`);
   const nbV=Math.min(10,ventes.filter(v=>!v.permanente&&txsOf(v.id).some(x=>montant(x)>0)).length);
-  const c2=el("div","card",`<h2>🏷️ Chiffre d'affaires par vente</h2><p class="muted">Ventes privées, les ${nbV} meilleures</p><div class="tdb-graph" style="height:${Math.max(160,nbV*34+40)}px"><canvas id="g-ventes" aria-label="Chiffre d'affaires par vente"></canvas></div>`);
+  const c2=el("div","card",`<h2>🏷️ Chiffre d'affaires par événement</h2><p class="muted">Ventes privées, les ${nbV} meilleurs événements</p><div class="tdb-graph" style="height:${Math.max(160,nbV*34+40)}px"><canvas id="g-ventes" aria-label="Chiffre d'affaires par événement"></canvas></div>`);
   g.appendChild(c1);g.appendChild(c2);
   setTimeout(()=>{dessinerGraphiques().catch(e=>console.error(e));dessinerCarteVentes().catch(e=>console.error(e));},0);
 }
@@ -958,7 +958,7 @@ async function dessinerGraphiques(){
   if(cv)tdbGraphs.push(new Chart(cv,{type:"bar",data:{labels:vs.map(o=>o.v.nom.length>28?o.v.nom.slice(0,27)+"…":o.v.nom),datasets:[{label:"Chiffre d'affaires",data:vs.map(o=>o.ca),backgroundColor:s1,borderRadius:4,borderSkipped:"start",maxBarThickness:22}]},
     options:{indexAxis:"y",responsive:true,maintainAspectRatio:false,layout:{padding:{right:70}},onClick:(e,els)=>{if(els[0])go("vente",vs[els[0].index].v.id);},
       onHover:(e,els)=>{e.native.target.style.cursor=els.length?"pointer":"default";},
-      plugins:{legend:{display:false},tooltip:{callbacks:{title:it=>vs[it[0].dataIndex].v.nom,label:c=>` ${euros(c.parsed.x)} · ${txsOf(vs[c.dataIndex].v.id).length} transactions`}}},
+      plugins:{legend:{display:false},tooltip:{callbacks:{title:it=>vs[it[0].dataIndex].v.nom,label:c=>` ${euros(c.parsed.x)} · ${txsOf(vs[c.dataIndex].v.id).length} ventes`}}},
       scales:{x:{grid:{color:ligne},border:{display:false},ticks:{maxTicksLimit:4,callback:v=>v>=1000?(v/1000).toLocaleString("fr-FR")+" k€":v+" €"}},y:{grid:{display:false},border:{color:ligne}}}},
     plugins:[{id:"valeurs",afterDatasetsDraw(ch){const {ctx}=ch;ctx.save();ctx.fillStyle=couleur("--fg");ctx.font="600 12px "+Chart.defaults.font.family;ctx.textBaseline="middle";
       ch.getDatasetMeta(0).data.forEach((b,i)=>ctx.fillText(euros(vs[i].ca),b.x+6,b.y));ctx.restore();}}]}));
@@ -976,17 +976,17 @@ async function dessinerCarteVentes(){
   const max=Math.max(1,...liste.map(o=>o.ca));const pts=[];const etat=document.getElementById("tdb-carte-etat");
   const placer=(o,ll)=>{const r=o.ca>0?7+17*Math.sqrt(o.ca/max):6;
     const mk=L.circleMarker(ll,{radius:r,color:"#fff",weight:2,fillColor:couleur("--accent")||"#5a2f28",fillOpacity:o.ca>0?.78:0,opacity:1,...(o.ca>0?{}:{color:couleur("--accent")||"#5a2f28",weight:2.5})}).addTo(tdbCarte);
-    const p=el("div","tdb-popup",`<b>${esc(o.v.nom)}</b><br><span class="muted">${esc(o.v.lieu||"")} · ${esc(periode(o.v))}</span><br>${o.ca>0?`<b>${fmt(o.ca)}</b> · ${txsOf(o.v.id).length} transactions`:"À venir"}<br>`);
-    const b=el("button","link","Ouvrir la vente →");b.onclick=()=>go("vente",o.v.id);p.appendChild(b);mk.bindPopup(p);
+    const p=el("div","tdb-popup",`<b>${esc(o.v.nom)}</b><br><span class="muted">${esc(o.v.lieu||"")} · ${esc(periode(o.v))}</span><br>${o.ca>0?`<b>${fmt(o.ca)}</b> · ${txsOf(o.v.id).length} ventes`:"À venir"}<br>`);
+    const b=el("button","link","Ouvrir l'événement →");b.onclick=()=>go("vente",o.v.id);p.appendChild(b);mk.bindPopup(p);
     mk.bindTooltip(o.v.nom+(o.ca>0?" · "+fmt(o.ca):""),{direction:"top"});pts.push(ll);};
   const cadrer=()=>{if(pts.length&&tdbCarte)tdbCarte.fitBounds(L.latLngBounds(pts).pad(.25),{maxZoom:11});};
   liste.filter(o=>cache[o.q]).forEach(o=>placer(o,cache[o.q]));cadrer();
   const aChercher=liste.filter(o=>!cache[o.q]);
-  for(let i=0;i<aChercher.length;i++){const o=aChercher[i];if(etat)etat.textContent=`Localisation des ventes… ${i+1}/${aChercher.length}`;
+  for(let i=0;i<aChercher.length;i++){const o=aChercher[i];if(etat)etat.textContent=`Localisation des événements… ${i+1}/${aChercher.length}`;
     try{const r=await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=fr&q="+encodeURIComponent(o.q)).then(x=>x.json());
       if(r[0]){cache[o.q]=[+r[0].lat,+r[0].lon];try{localStorage.setItem("ravignan-geo",JSON.stringify(cache));}catch(e){}if(!tdbCarte)return;placer(o,cache[o.q]);cadrer();}}catch(e){}
     await new Promise(ok=>setTimeout(ok,1100));} // 1 requête par seconde (règle d'OpenStreetMap)
-  if(etat)etat.textContent=pts.length+" vente"+(pts.length>1?"s":"")+" sur la carte";
+  if(etat)etat.textContent=pts.length+" événement"+(pts.length>1?"s":"")+" sur la carte";
 }
 
 /* ---------- tableau de bord de toutes les ventes ---------- */
@@ -1006,7 +1006,7 @@ function renderDashboard(m){
   const tete=el("div","row dash-tete");tete.appendChild(txt("h2","","📊 Tableau de bord"));
   const ch=el("div","dash-per");periodes.forEach(([k,lab])=>{const b=el("button",dashPeriode===k?"active":"",lab);b.onclick=()=>{dashPeriode=k;render();};ch.appendChild(b);});
   tete.appendChild(ch);c.appendChild(tete);
-  if(!t.length){c.appendChild(txt("p","muted","Aucune transaction sur cette période."));m.appendChild(c);return;}
+  if(!t.length){c.appendChild(txt("p","muted","Aucune vente sur cette période."));m.appendChild(c);return;}
   // chiffres clés
   const clientsMap=new Map();
   ventesT.concat(t.filter(x=>x.type==="avoir")).forEach(x=>{const cl=clientOf(x);
@@ -1032,7 +1032,7 @@ function renderDashboard(m){
   const g=el("div","dash-grille");
   g.appendChild(barres("Meilleurs clients",[...clientsMap.values()].filter(o=>o.total>0).sort((a,b)=>b.total-a.total).slice(0,5).map(o=>[o.nom,o.total,o.n>1?o.n+" achats":""]),fmt));
   g.appendChild(barres("Produits les plus vendus",top(parP),v=>v+" btl"));
-  g.appendChild(barres("Meilleures ventes",top(parVente).map(([id,v])=>[(ventes.find(w=>w.id===id)||{}).nom||"Vente",v]),fmt));
+  g.appendChild(barres("Meilleurs événements",top(parVente).map(([id,v])=>[(ventes.find(w=>w.id===id)||{}).nom||"Événement",v]),fmt));
   c.appendChild(g);
   // moyens de paiement
   const pm=PMTS.map(([p,lab])=>[lab,t.filter(x=>x.paiement===p).reduce((s,x)=>s+montant(x),0)]).filter(x=>x[1]>0);
@@ -1148,27 +1148,27 @@ function confirmer({titre,texte,bouton="Confirmer",danger=true,saisie=""}){
   });
 }
 async function demanderCloture(v){
-  if(!peutGerer(v))return flash("Seul le vendeur responsable ou un administrateur peut clôturer cette vente.");
+  if(!peutGerer(v))return flash("Seul le vendeur responsable ou un administrateur peut clôturer cet événement.");
   const t=txsOf(v.id),att=t.filter(enAttente),nonEnv=t.filter(x=>facturable(x)&&!(x.facture_envois||[]).length);
   const ca=t.reduce((s,x)=>s+montant(x),0);
-  const ok=await confirmer({titre:`Clôturer « ${v.nom} » ?`,bouton:"Clôturer la vente",
-    texte:`<p>${t.length} transaction${t.length>1?"s":""} · <b class="num">${fmt(ca)}</b></p>`
+  const ok=await confirmer({titre:`Clôturer « ${v.nom} » ?`,bouton:"Clôturer l'événement",
+    texte:`<p>${t.length} vente${t.length>1?"s":""} · <b class="num">${fmt(ca)}</b></p>`
       +(att.length?`<p class="msg err">⏳ ${att.length} paiement${att.length>1?"s":""} par carte encore en attente.</p>`:"")
       +(nonEnv.length?`<p class="msg err">📧 ${nonEnv.length} facture${nonEnv.length>1?"s":""} pas encore envoyée${nonEnv.length>1?"s":""}.</p>`:"")
-      +`<p class="muted">Une fois clôturée, plus aucune transaction ne pourra être saisie dans cette vente.</p>`});
+      +`<p class="muted">Une fois l'événement clôturé, plus aucune vente ne pourra y être saisie.</p>`});
   if(ok)cloturer(v.id);
 }
 async function demanderSuppressionVente(v){
   const t=txsOf(v.id);
   const ok=await confirmer({titre:`Supprimer « ${v.nom} » ?`,bouton:"Supprimer définitivement",saisie:t.length?"SUPPRIMER":"",
-    texte:t.length?`<p class="msg err">Ses ${t.length} transaction${t.length>1?"s":""} et les coordonnées clients associées seront effacées. C'est définitif.</p>`:`<p class="muted">La vente ne contient aucune transaction. C'est définitif.</p>`});
+    texte:t.length?`<p class="msg err">Ses ${t.length} vente${t.length>1?"s":""} et les coordonnées clients associées seront effacées. C'est définitif.</p>`:`<p class="muted">L'événement ne contient aucune vente. C'est définitif.</p>`});
   if(ok)supprimerVente(v.id);
 }
 
 /* ---------- création d'une vente ---------- */
 function renderNewVente(m){
   const c=el("div","card",`<h2>Informations</h2>
-    <div class="field"><label for="nv-nom">Nom de la vente</label><input id="nv-nom" placeholder="Marché de Noël 2026" value="${esc(nv.nom)}"></div>
+    <div class="field"><label for="nv-nom">Nom de l'événement</label><input id="nv-nom" placeholder="Marché de Noël 2026" value="${esc(nv.nom)}"></div>
     <div class="field"><label for="nv-groupe">Groupe de clients <small class="muted">(fichier clients : chaque acheteur y est ajouté automatiquement)</small></label><input id="nv-groupe" list="nv-groupes" placeholder="${esc(groupeParDefaut(nv.nom)||"ex : Paroisse Sainte Croix")}" value="${esc(nv.groupe||"")}"><datalist id="nv-groupes">${[...new Set(ventes.map(groupeDe).filter(Boolean))].sort().map(g=>`<option value="${esc(g)}">`).join("")}</datalist></div>
     <div class="field"><label for="nv-lieu">Lieu</label><input id="nv-lieu" placeholder="Salle des fêtes" value="${esc(nv.lieu)}"></div>
     <div class="grid2">
@@ -1219,7 +1219,7 @@ function renderNewVente(m){
   if(nv.editId==="site-web"){cv.hidden=true;const a=qs("#nv-asso");if(a)a.closest("label").hidden=true;}
   else{dessinerVendeurs();const cp=el("div","card");m.appendChild(cp);renderProdPicker(cp);}
   if(nv.editId&&nv.editId!=="site-web")renderPlanningForm(m);
-  const b=el("button","btn primary full",nv.editId?"Enregistrer les modifications":"Créer la vente →");b.id="btn-create";b.onclick=createVente;m.appendChild(b);
+  const b=el("button","btn primary full",nv.editId?"Enregistrer les modifications":"Créer l'événement →");b.id="btn-create";b.onclick=createVente;m.appendChild(b);
   if(nv.editId){const a=el("button","btn ghost full","Annuler");a.onclick=()=>{const id=nv.editId;nv=blankNv();go("vente",id);};m.appendChild(a);}
 }
 
@@ -1328,7 +1328,7 @@ async function jouerSonVente(){
 async function createVente(){
   if(busy)return;
   preparerSonVente();
-  if(!nv.nom.trim()||!nv.lieu.trim())return flash("Indiquez le nom et le lieu de la vente.");
+  if(!nv.nom.trim()||!nv.lieu.trim())return flash("Indiquez le nom et le lieu de l'événement.");
   const siteWeb=nv.editId==="site-web";
   if(!siteWeb&&!(nv.vendeurs||[]).length)return flash("Choisissez au moins un vendeur.");
   if(!siteWeb&&!nv.refs.length&&!nv.extras.length)return flash("Ajoutez au moins un produit.");
@@ -1336,7 +1336,7 @@ async function createVente(){
   if(nv.editId){const vid=nv.editId,anc=ventes.find(x=>x.id===vid);
     for(const r of (anc?.refs||[])){const vendu=venduDe(vid,r.id);if(!vendu)continue;
       const n=nv.refs.find(x=>x.id===r.id);
-      if(!n)return flash(`${r.nom} (${r.format}) a déjà été vendu (${vendu}) : il ne peut pas être retiré de la vente.`);
+      if(!n)return flash(`${r.nom} (${r.format}) a déjà été vendu (${vendu}) : il ne peut pas être retiré de l'événement.`);
       if(String(n.stock).trim()!==""&&+n.stock>0&&parseInt(n.stock)<vendu)return flash(`Stock de ${r.nom} (${r.format}) : au moins ${vendu}, déjà vendus.`);}}
   if(nv.dateFin&&nv.dateFin<nv.dateDebut)return flash("La date de fin est avant la date de début.");
   const sansStock=[]; // stock vide = sans limite, pour tous les produits
@@ -1370,14 +1370,14 @@ async function createVente(){
     if(v.vendeurs?.[0])store.set(VENDEUR_KEY,v.vendeurs[0]);
     nv=blankNv();
     const i=ventes.findIndex(x=>x.id===id);if(i<0)ventes.push({id,...v});else ventes[i]={id,...v};
-    go("vente",id);flash(ancienne?"Vente enregistrée.":"Vente créée.","ok");if(!ancienne)jouerSonVente();
+    go("vente",id);flash(ancienne?"Événement enregistré.":"Événement créé.","ok");if(!ancienne)jouerSonVente();
   }catch(e){flash(dbMessage(e));const b=qs("#btn-create");if(b)b.disabled=false;}
   finally{busy=false;}
 }
 
 /* ---------- roadmap des ventes prévues (pré-créées depuis le planning) ---------- */
 // statut d'une vente : prévue (pas encore commencée), en cours, clôturée
-const statutVente=v=>v.permanente?["open",v.id==="site-web"?"En ligne":"Permanente"]:v.cloturee?["closed","Clôturée"]:(v.dateDebut&&v.dateDebut>today()?["prevue","Prévue"]:["open","En cours"]);
+const statutVente=v=>v.permanente?["open",v.id==="site-web"?"En ligne":"Permanent"]:v.cloturee?["closed","Clôturé"]:(v.dateDebut&&v.dateDebut>today()?["prevue","Prévu"]:["open","En cours"]);
 const MOIS_COURTS=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const JOURS_COURTS=["dim.","lun.","mar.","mer.","jeu.","ven.","sam."];
 const jourDe=s=>{const [a,m,j]=String(s||"").split("-").map(Number);return new Date(a,(m||1)-1,j||1);};
@@ -1391,8 +1391,8 @@ function renderRoadmap(m){
   if(!a_venir.length)return;
   const c=el("div","card roadmap");
   const aPreparer=a_venir.filter(v=>!(v.refs||[]).length).length;
-  c.appendChild(el("div","row",`<h2 style="margin:0">📅 Roadmap des ventes</h2><span class="muted">${a_venir.length} vente${a_venir.length>1?"s":""} jusqu'au ${esc(frDate(a_venir.reduce((x,v)=>(v.dateFin||v.dateDebut)>x?(v.dateFin||v.dateDebut):x,"")))}</span>`));
-  if(aPreparer)c.appendChild(txt("p","muted",`${aPreparer} vente${aPreparer>1?"s":""} sans stock (« À préparer ») : ouvrez-${aPreparer>1?"en une":"la"} et touchez « Préparer la vente » pour choisir les vendeurs et les bouteilles.`));
+  c.appendChild(el("div","row",`<h2 style="margin:0">📅 Roadmap des événements</h2><span class="muted">${a_venir.length} événement${a_venir.length>1?"s":""} jusqu'au ${esc(frDate(a_venir.reduce((x,v)=>(v.dateFin||v.dateDebut)>x?(v.dateFin||v.dateDebut):x,"")))}</span>`));
+  if(aPreparer)c.appendChild(txt("p","muted",`${aPreparer} événement${aPreparer>1?"s":""} sans stock (« À préparer ») : ouvrez-${aPreparer>1?"en un":"le"} et touchez « Préparer l'événement » pour choisir les vendeurs et les bouteilles.`));
   let moisCourant="";
   a_venir.forEach(v=>{
     const d=jourDe(v.dateDebut),f=jourDe(v.dateFin||v.dateDebut);
@@ -1412,7 +1412,7 @@ function renderRoadmap(m){
 function renderPlanningVente(m,v){
   const p=v.planning;if(!p)return;
   const c=el("details","card planning");c.open=!(v.refs||[]).length;
-  c.appendChild(el("summary","",`<b>🗓️ Planning de la vente</b>`));
+  c.appendChild(el("summary","",`<b>🗓️ Planning de l'événement</b>`));
   const ligne=(t,val)=>{if(!val)return;const r=el("div","planning-ligne");r.appendChild(txt("span","muted",t));const x=el("span");x.textContent=val;r.appendChild(x);c.appendChild(r);};
   ligne("Adresse",p.adresse);ligne("Installation",p.installation);
   (p.creneaux||[]).forEach(x=>{const d=jourDe(x.date);const r=el("div","planning-creneau");
@@ -1423,7 +1423,7 @@ function renderPlanningVente(m,v){
 }
 // ouvre le formulaire de vente sur une vente pré-créée, pour y ajouter vendeurs et stock
 function preparerVente(v){
-  if(!peutGerer(v))return flash("Seul le vendeur responsable ou un administrateur peut modifier cette vente.");
+  if(!peutGerer(v))return flash("Seul le vendeur responsable ou un administrateur peut modifier cet événement.");
   nv={nom:v.nom||"",lieu:v.lieu||"",dateDebut:v.dateDebut||today(),dateFin:v.dateFin||v.dateDebut||today(),vendeur:monPrenom,
     groupe:v.groupe||"",vendeurs:(v.vendeurs||[]).length?[...v.vendeurs]:[monPrenom].filter(Boolean),refs:(v.refs||[]).map(r=>({...r,stock:String(r.stock??"")})),extras:[],
     ...(v.association?{association:true}:{}),editId:v.id,permanente:!!v.permanente,
@@ -1443,7 +1443,7 @@ async function synchroniser(fonction,bouton,nom,corps){
   finally{bouton.disabled=false;bouton.textContent=lib;}
 }
 function renderVenteSite(m,v){
-  const c=el("div","msg info","🌐 Vente permanente : chaque commande payée sur armagnac-ravignan.com s'ajoute ici automatiquement, toutes les heures. Vendeur : Domaine de Ravignan (contact@armagnac-ravignan.com). La facture est envoyée par Squarespace, pas par l'app.");
+  const c=el("div","msg info","🌐 Événement permanent : chaque commande payée sur armagnac-ravignan.com s'ajoute ici automatiquement, toutes les heures. Vendeur : Domaine de Ravignan (contact@armagnac-ravignan.com). La facture est envoyée par Squarespace, pas par l'app.");
   m.appendChild(c);
   if(isAdmin()){const r=el("div","row");r.style.cssText="justify-content:flex-start;gap:8px;flex-wrap:wrap;margin:8px 0";
     const b=el("button","btn ghost sm","🔄 Synchroniser maintenant");b.onclick=()=>synchroniser("stripe-sync",b,"Site web");r.appendChild(b);
@@ -1510,13 +1510,13 @@ function renderVente(m){
     m.appendChild(r);}
   m.appendChild(el("div","row",`<p class="muted">${esc(v.lieu)} · ${esc(periode(v))}</p><span class="badge ${statutVente(v)[0]}">${statutVente(v)[1]}</span>`));
   // modifier tous les détails de la vente : nom, lieu, dates, encaissement, vendeurs, produits (stock, prix), planning
-  if(peutGerer(v)){const zr=el("div","renommer");const lien=el("button","link","✏️ Modifier la vente");lien.onclick=()=>preparerVente(v);zr.appendChild(lien);m.appendChild(zr);}
+  if(peutGerer(v)){const zr=el("div","renommer");const lien=el("button","link","✏️ Modifier l'événement");lien.onclick=()=>preparerVente(v);zr.appendChild(lien);m.appendChild(zr);}
   // vente pré-créée depuis le planning : il reste les vendeurs et le stock
-  if(!(v.refs||[]).length&&!v.cloturee&&v.id!=="site-web"){m.appendChild(el("div","msg info","Vente pré-créée depuis le planning : il reste à choisir les vendeurs et le stock emporté."));
-    if(peutGerer(v)){const b=el("button","btn primary full","Préparer la vente →");b.onclick=()=>preparerVente(v);m.appendChild(b);}}
+  if(!(v.refs||[]).length&&!v.cloturee&&v.id!=="site-web"){m.appendChild(el("div","msg info","Événement pré-créé depuis le planning : il reste à choisir les vendeurs et le stock emporté."));
+    if(peutGerer(v)){const b=el("button","btn primary full","Préparer l'événement →");b.onclick=()=>preparerVente(v);m.appendChild(b);}}
   renderPlanningVente(m,v);
   const k=el("div","grid3");
-  [[fmt(ca),"Chiffre d'affaires"],[t.length,"Transactions"],[btl,"Articles"]].forEach(([val,lab])=>k.appendChild(el("div","kpi",`<div class="val num">${val}</div><div class="lab">${lab}</div>`)));
+  [[fmt(ca),"Chiffre d'affaires"],[t.length,"Ventes"],[btl,"Articles"]].forEach(([val,lab])=>k.appendChild(el("div","kpi",`<div class="val num">${val}</div><div class="lab">${lab}</div>`)));
   m.appendChild(k);
   // factures pas encore envoyées
   const nonEnv=t.filter(x=>facturable(x)&&!(x.facture_envois||[]).length);
@@ -1535,20 +1535,20 @@ function renderVente(m){
   const offerts=t.filter(x=>estGratuit(x.paiement));
   if(offerts.length)m.appendChild(el("p","muted num",GRATUITS.map(g=>{const q=offerts.filter(x=>x.paiement===g).reduce((s,x)=>s+(x.lignes||[]).reduce((a,l)=>a+l.qte,0),0);return q?`${g} : ${q} bouteille${q>1?"s":""}`:"";}).filter(Boolean).join(" · ")));
   if(v.id==="site-web")renderVenteSite(m,v);
-  else if(v.permanente)m.appendChild(el("div","msg info","🏰 Vente permanente du domaine : saisissez ici les ventes faites au château, toute l'année. Ajoutez du stock avec le réassort."));
+  else if(v.permanente)m.appendChild(el("div","msg info","🏰 Événement permanent du domaine : saisissez ici les ventes faites au château, toute l'année. Ajoutez du stock avec le réassort."));
   const actions=el("div","grid2");
   if(!v.cloturee&&canWrite&&v.id!=="site-web"){
-    const b=el("button","btn go full","+ Transaction");b.id="btn-transaction";
+    const b=el("button","btn go full","+ Vente");b.id="btn-transaction";
     b.onclick=()=>{sv=blankSv();horsOpen=false;go("saisie",v.id);};actions.appendChild(b);
   }
   if(actions.children.length===1)actions.style.gridTemplateColumns="1fr";
   if(actions.children.length)m.appendChild(actions);
   if(!v.cloturee&&peutGerer(v)&&!v.permanente){
     // la Caisse centrale se règle dans « Modifier la vente »
-    const l=el("button","link","Clôturer la vente");l.onclick=()=>demanderCloture(v);m.appendChild(l);
+    const l=el("button","link","Clôturer l'événement");l.onclick=()=>demanderCloture(v);m.appendChild(l);
   }
   const tabs=el("div","tabs");
-  const tv=el("button",tab==="tx"?"active":"","Transactions"),ts=el("button",tab==="stock"?"active":"","Stocks"),tvd=el("button",tab==="vendeurs"?"active":"","Vendeurs");
+  const tv=el("button",tab==="tx"?"active":"","Ventes"),ts=el("button",tab==="stock"?"active":"","Stocks"),tvd=el("button",tab==="vendeurs"?"active":"","Vendeurs");
   tv.onclick=()=>{tab="tx";render();};ts.onclick=()=>{tab="stock";render();};tvd.onclick=()=>{tab="vendeurs";render();};
   tabs.appendChild(tv);tabs.appendChild(ts);tabs.appendChild(tvd);m.appendChild(tabs);
   if(tab==="tx")renderTxList(m,t);else if(tab==="vendeurs")renderParVendeur(m,t);else{renderStock(m,v);renderJournalStock(m,v);} // journal du stock : onglet Stocks seulement
@@ -1556,9 +1556,9 @@ function renderVente(m){
   // suppression : libre tant qu'aucune transaction n'est saisie, réservée aux administrateurs ensuite
   if(v.permanente){}
   else if(isAdmin()||(!t.length&&peutGerer(v))){
-    const l=el("button","link","Supprimer la vente"+(t.length?" 🔑":""));l.style.color="var(--bad)";l.onclick=()=>demanderSuppressionVente(v);m.appendChild(l);
-  }else if(t.length)m.appendChild(txt("p","muted","Vente commencée : seul un administrateur peut la supprimer."));
-  if(!v.cloturee&&!v.permanente&&canWrite&&!peutGerer(v))m.appendChild(txt("p","muted",`Seul ${responsableDe(v)}, vendeur responsable, ou un administrateur peut modifier ou clôturer cette vente.`));
+    const l=el("button","link","Supprimer l'événement"+(t.length?" 🔑":""));l.style.color="var(--bad)";l.onclick=()=>demanderSuppressionVente(v);m.appendChild(l);
+  }else if(t.length)m.appendChild(txt("p","muted","Événement commencé : seul un administrateur peut le supprimer."));
+  if(!v.cloturee&&!v.permanente&&canWrite&&!peutGerer(v))m.appendChild(txt("p","muted",`Seul ${responsableDe(v)}, vendeur responsable, ou un administrateur peut modifier ou clôturer cet événement.`));
 }
 
 // podium des 3 meilleurs vendeurs de la vente (chiffre d'affaires encaissé)
@@ -1582,7 +1582,7 @@ function renderRemerciements(m,v,t){
   const p=el("div","merci-etat");
   if(r)p.appendChild(txt("span","",r.etat==="envoi"?"💌 Remerciements en cours d'envoi…":`💌 Remerciements envoyés le ${new Date(r.date).toLocaleDateString("fr-FR")} à ${r.n} client${r.n>1?"s":""}${r.echecs?` (${r.echecs} échec${r.echecs>1?"s":""})`:""}.`));
   else{
-    p.appendChild(txt("span","",trop?"💌 Remerciements non envoyés (vente terminée depuis plus de deux semaines).":`💌 Email de remerciement automatique le ${prevu?prevu.toLocaleDateString("fr-FR",{day:"numeric",month:"long"}):"?"} à tous les clients, avec l'invitation à laisser un avis Google.`));
+    p.appendChild(txt("span","",trop?"💌 Remerciements non envoyés (événement terminé depuis plus de deux semaines).":`💌 Email de remerciement automatique le ${prevu?prevu.toLocaleDateString("fr-FR",{day:"numeric",month:"long"}):"?"} à tous les clients, avec l'invitation à laisser un avis Google.`));
     const b=el("button","link","Envoyer maintenant");
     b.onclick=async()=>{if(!await confirmer({titre:"Envoyer les remerciements ?",texte:`<p>À tous les clients de « ${esc(v.nom)} ». Il ne part qu'une fois.</p>`,bouton:"Envoyer maintenant",danger:false}))return;
       b.disabled=true;b.textContent="Envoi…";
@@ -1604,7 +1604,7 @@ async function supprimerVente(vid){
     for(const x of t){await db.collection("transactions").doc(x.id).delete();try{await db.collection("clients").doc(x.id).delete();}catch(e){}}
     await db.collection("ventes").doc(vid).delete();
     ventes=ventes.filter(x=>x.id!==vid);txs=txs.filter(x=>x.venteId!==vid);confirmSuppr=null;
-    busy=false;go("home");flash("Vente supprimée.","ok");
+    busy=false;go("home");flash("Événement supprimé.","ok");
   }catch(e){busy=false;flash(dbMessage(e));render();}
 }
 // suivi des caissiers : ce que chacun a encaissé, par moyen de paiement
@@ -1614,7 +1614,7 @@ function renderParVendeur(m,t){
   Object.entries(parV).sort((a,b)=>b[1].reduce((s,x)=>s+montant(x),0)-a[1].reduce((s,x)=>s+montant(x),0)).forEach(([nom,l])=>{
     const tot=l.reduce((s,x)=>s+montant(x),0),art=l.reduce((s,x)=>s+(x.lignes||[]).reduce((a,y)=>a+y.qte,0),0);
     const c=el("div","card",`<div class="row"><p style="font-weight:800">${esc(nom)}</p><p class="num" style="font-weight:800;color:var(--accent-ink)">${fmt(tot)}</p></div>
-      <p class="muted num">${l.length} transaction${l.length>1?"s":""} · ${art} article${art>1?"s":""}</p>`);
+      <p class="muted num">${l.length} vente${l.length>1?"s":""} · ${art} article${art>1?"s":""}</p>`);
     PMTS.forEach(([p,lab])=>{const lp=l.filter(x=>x.paiement===p);if(!lp.length)return;
       c.appendChild(el("div","tx-line num",`<span>${esc(lab)}</span><span>${lp.length} ×</span><b>${estGratuit(p)?lp.reduce((s,x)=>s+(x.lignes||[]).reduce((a,y)=>a+y.qte,0),0)+" btl":fmt(lp.reduce((s,x)=>s+montant(x),0))}</b></div>`));});
     m.appendChild(c);});
@@ -1691,7 +1691,7 @@ async function annulerTransaction(x,rendus){
     await majTransaction(x.id,total?{avoirs,annuleePar:id}:{avoirs});
     const cl=clients.get(x.id);if(cl){try{await db.collection("clients").doc(id).set({...cl,date:av.date});}catch(e){}}
     if(!txs.find(t=>t.id===id))txs.push({id,...av});x.avoirs=avoirs;if(total)x.annuleePar=id;
-    busy=false;render();flash((total?"Transaction annulée":"Annulation partielle enregistrée")+(gratuit?".":" : l'avoir est prêt."),"ok");
+    busy=false;render();flash((total?"Vente annulée":"Annulation partielle enregistrée")+(gratuit?".":" : l'avoir est prêt."),"ok");
     if(!gratuit)envoyerFactureAuto(id);
     // vente payée par carte : remboursement SumUp sur la carte du client
     if(x.paiement==="CB")setTimeout(()=>rembourserSumUp(id),400);
@@ -1710,13 +1710,13 @@ async function rembourserSumUp(avoirId){
 }
 async function cloturer(vid){
   if(busy)return;busy=true;
-  try{await db.collection("ventes").doc(vid).update({cloturee:true});confirmClose=false;flash("Vente clôturée.","ok");}
+  try{await db.collection("ventes").doc(vid).update({cloturee:true});confirmClose=false;flash("Événement clôturé.","ok");}
   catch(e){flash(dbMessage(e));}
   finally{busy=false;render();}
 }
 
 function renderTxList(m,t){
-  if(!t.length){m.appendChild(el("div","empty","Aucune transaction pour l'instant."));return;}
+  if(!t.length){m.appendChild(el("div","empty","Aucune vente pour l'instant."));return;}
   [...t].reverse().forEach(x=>{
     const heure=x.date?new Date(x.date).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
     let h=`<div class="row" style="align-items:flex-start">
@@ -1728,7 +1728,7 @@ function renderTxList(m,t){
       <span class="badge closed">${esc(x.paiement)}</span>${x.remise?` <span class="badge famille">${esc(x.remise.type)} -${x.remise.taux} %</span>`:""}${x.type==="avoir"?' <span class="badge avoir">Remboursé - avoir</span>':enAttente(x)?' <span class="badge attente">En attente de paiement</span>':x.annuleePar?' <span class="badge avoir">Annulée</span>':x.avoirs&&x.avoirs.length?' <span class="badge avoir">Annulée en partie</span>':""}</div></div>`;
     (x.lignes||[]).forEach(l=>{h+=`<div class="tx-line num"><span>${esc(l.nom)} ${esc(l.format)}</span><span>${l.qte} × ${fmt(l.prix)}</span><b>${fmt(l.qte*l.prix)}</b></div>`;});
     const c=el("div","card",h);
-    if(x.horsStock)c.appendChild(txt("p","envoi-etat ok","📦 Livraison en main propre, hors stock de la vente"));
+    if(x.horsStock)c.appendChild(txt("p","envoi-etat ok","📦 Livraison en main propre, hors stock de l'événement"));
     {const cl_=(x.lignes||[]).filter(l=>l.commande);if(cl_.length){const p=txt("p","envoi-etat "+(x.livree?"ok":"ko"),(x.livree?"✅ Commande livrée : ":"📦 Commande à livrer : ")+cl_.map(l=>l.qte+" × "+l.nom+" "+(l.format||"")).join(", "));c.appendChild(p);
       if(!x.livree&&canWrite){const bl=el("button","link","✅ Livrée");bl.onclick=async()=>{try{await majTransaction(x.id,{livree:new Date().toISOString()});x.livree=true;render();}catch(e){flash(dbMessage(e));}};p.appendChild(document.createTextNode(" "));p.appendChild(bl);}}}
     if(x.anonyme)c.appendChild(txt("p","muted","👤 Client anonyme (sans coordonnées)"));
@@ -1743,7 +1743,7 @@ function renderTxList(m,t){
         n.onclick=async()=>{if(!await confirmer({titre:"Rien à rembourser ?",texte:"<p>À choisir seulement si SumUp n'a <b>jamais encaissé</b> ce paiement (il n'apparaît pas dans les ventes SumUp).</p>",bouton:"Oui, rien à rembourser"}))return;
           try{await majTransaction(x.id,{remboursementSumUp:{statut:"sans_objet",date:new Date().toISOString(),par:monPrenom||myEmail}});render();}catch(e){flash(dbMessage(e));}};
         p.appendChild(document.createTextNode(" · "));p.appendChild(n);c.appendChild(p);}}
-    if(x.type==="avoir"&&x.annule){const o=txs.find(t=>t.id===x.annule);c.appendChild(txt("p","muted",(x.partiel?"Annule en partie la transaction":"Annule la transaction")+(o&&o.facture?" "+o.facture:"")+"."));}
+    if(x.type==="avoir"&&x.annule){const o=txs.find(t=>t.id===x.annule);c.appendChild(txt("p","muted",(x.partiel?"Annule en partie la vente":"Annule la vente")+(o&&o.facture?" "+o.facture:"")+"."));}
     const act=el("div","row");act.style.cssText="justify-content:flex-start;gap:14px";
     if(enAttente(x)){c.classList.add("tx-attente");
       const ok=el("button","link","✅ Paiement reçu");ok.onclick=()=>reglerPaiement(x,"payee");act.appendChild(ok);
@@ -1773,7 +1773,7 @@ async function virementRecu(x){
   try{await majTransaction(x.id,{virementRecu:quand});x.virementRecu=quand;}
   catch(e){return flash(dbMessage(e));}
   try{const {blob}=await pdfFacture(x);const a=await envoyerFactureEmail(x,blob);flash("Virement reçu : facture acquittée envoyée à "+a+".","ok");}
-  catch(e){flash("Virement enregistré. Facture acquittée non envoyée : "+(e.message||"échec")+". Bouton « Renvoyer » sur la transaction.");}
+  catch(e){flash("Virement enregistré. Facture acquittée non envoyée : "+(e.message||"échec")+". Bouton « Renvoyer » sur la vente.");}
   render();
 }
 // provenance du stock (création de la vente, ajout d'un produit, réassort) : liste proposée + celles déjà utilisées, texte libre possible
@@ -1795,7 +1795,7 @@ async function reassortir(v,refId,qte,provenance=""){
 function renderJournalStock(m,v){
   const ev=[];
   v.refs.forEach(r=>{const p=r.nom+" "+(r.format||"");
-    if(r.ajout||r.provenance)ev.push({date:r.ajout?.date||v.createdAt,par:r.ajout?.par||"",ico:"🆕",txt:`${p} ajouté à la vente${r.provenance?" · "+r.provenance:""}`,val:r.stock_initial!=null?"+"+r.stock_initial:""});
+    if(r.ajout||r.provenance)ev.push({date:r.ajout?.date||v.createdAt,par:r.ajout?.par||"",ico:"🆕",txt:`${p} ajouté à l'événement${r.provenance?" · "+r.provenance:""}`,val:r.stock_initial!=null?"+"+r.stock_initial:""});
     (r.reassorts||[]).forEach(x=>ev.push({date:x.date,par:x.par,ico:"📦",txt:`Réassort ${p}${x.provenance?" · "+x.provenance:""}`,val:"+"+x.qte}));
     (r.corrections||[]).forEach(x=>ev.push({date:x.date,par:x.par,ico:"✏️",txt:`Stock modifié ${p}`,val:`${x.avant||"sans limite"} → ${x.apres}`}));
     (r.degustations||[]).forEach(x=>ev.push({date:x.date,par:x.par,ico:"🥃",txt:`Dégustation ${p}`,val:"-"+x.qte}));});
@@ -1858,8 +1858,8 @@ function renderStock(m,v){
       const mod=el("button","btn ghost sm","✏️ Modifier");mod.type="button";f.appendChild(mod);
       const dg=el("button","btn ghost sm","🥃 Dégustation");dg.type="button";f.appendChild(dg);
       if(peutGerer(v)){const rt=el("button","btn ghost sm","🗑️ Retirer");rt.type="button";rt.style.color="var(--bad)";
-        rt.onclick=async()=>{if(vendu)return flash(`${r.nom} (${r.format}) a déjà été vendu (${vendu}) : il ne peut pas être retiré de la vente.`);
-          if(!await confirmer({titre:`Retirer ${esc(r.nom)} ${esc(r.format)} ?`,texte:"<p class='muted'>Le produit disparaît du stock de cette vente.</p>",bouton:"Retirer",danger:true}))return;
+        rt.onclick=async()=>{if(vendu)return flash(`${r.nom} (${r.format}) a déjà été vendu (${vendu}) : il ne peut pas être retiré de l'événement.`);
+          if(!await confirmer({titre:`Retirer ${esc(r.nom)} ${esc(r.format)} ?`,texte:"<p class='muted'>Le produit disparaît du stock de cet événement.</p>",bouton:"Retirer",danger:true}))return;
           const refs=v.refs.filter(z=>z.id!==r.id);try{await db.collection("ventes").doc(v.id).update({refs});v.refs=refs;flash("Produit retiré.","ok");render();}catch(e){flash(dbMessage(e));}};f.appendChild(rt);}
       const fd=el("form","row stock-corr");fd.hidden=true;
       const qd=el("input");qd.type="number";qd.min="1";qd.inputMode="numeric";qd.placeholder="Bouteilles";qd.setAttribute("aria-label","Bouteilles ouvertes pour la dégustation : "+r.nom+" "+r.format);
@@ -1895,12 +1895,12 @@ function catalogueReassort(){
 }
 function formAjoutProduit(v){
   const z=el("div","ajout-produit");
-  const ouvrir=el("button","dashed","+ Ajouter un produit à la vente (réassort)");z.appendChild(ouvrir);
+  const ouvrir=el("button","dashed","+ Ajouter un produit à l'événement (réassort)");z.appendChild(ouvrir);
   const f=el("form","card soft");f.hidden=true;f.style.padding="12px";z.appendChild(f);
   const cat=catalogueReassort();
   const groupes=[...new Set(cat.map(p=>p.groupe))];
   f.innerHTML=`<div class="field"><label for="ap-prod">Produit</label><select id="ap-prod" required><option value="">— Choisir —</option>
-      ${groupes.map(g=>`<optgroup label="${esc(g)}">${cat.filter(p=>p.groupe===g).map(p=>`<option value="${esc(p.id)}">${esc(p.nom)} · ${esc(p.format)}${v.refs.some(r=>r.id===p.id)?" (déjà dans la vente)":""}</option>`).join("")}</optgroup>`).join("")}
+      ${groupes.map(g=>`<optgroup label="${esc(g)}">${cat.filter(p=>p.groupe===g).map(p=>`<option value="${esc(p.id)}">${esc(p.nom)} · ${esc(p.format)}${v.refs.some(r=>r.id===p.id)?" (déjà dans l'événement)":""}</option>`).join("")}</optgroup>`).join("")}
       <option value="libre">Produit hors catalogue…</option></select></div>
     <div class="grid2" id="ap-libre" hidden><div class="field"><label for="ap-nom">Nom</label><input id="ap-nom" placeholder="ex : Millésime 1975"></div>
       <div class="field"><label for="ap-fmt">Format</label><input id="ap-fmt" placeholder="70cl"></div></div>
@@ -1914,7 +1914,7 @@ function formAjoutProduit(v){
     libre.hidden=sel.value!=="libre";
     const p=cat.find(x=>x.id===sel.value),ex=v.refs.find(r=>r.id===sel.value);
     px.value=ex?ex.prix:p?p.prix:"";px.disabled=!!ex;
-    info.textContent=ex?"Déjà dans la vente : la quantité s'ajoute à son stock, au prix de la vente.":"";
+    info.textContent=ex?"Déjà dans l'événement : la quantité s'ajoute à son stock, au prix de l'événement.":"";
   };
   ouvrir.onclick=()=>{f.hidden=!f.hidden;ouvrir.hidden=!f.hidden;if(!f.hidden)sel.focus();};
   f.querySelector("#ap-annuler").onclick=()=>{f.hidden=true;ouvrir.hidden=false;};
@@ -1941,7 +1941,7 @@ function formAjoutProduit(v){
 /* ---------- saisie d'une transaction ---------- */
 function renderSaisie(m){
   const v=getVente();
-  if(v.cloturee){m.appendChild(el("div","msg info","Cette vente est clôturée."));return;}
+  if(v.cloturee){m.appendChild(el("div","msg info","Cet événement est clôturé."));return;}
   const cv=el("div","card");m.appendChild(cv);
   if(monPrenom){sv.vendeur=monPrenom;cv.className="vendeur-ligne";cv.innerHTML=`<span class="muted">Vendeur : <b>${esc(monPrenom)}</b></span>`;}
   const dessinerVendeur=()=>{cv.innerHTML="<h2>Vendeur</h2>";
@@ -1954,12 +1954,12 @@ function renderSaisie(m){
   if(!monPrenom)dessinerVendeur();
   const cc=el("div","card");cc.id="carte-client";m.appendChild(cc);dessinerClientCaisse(cc);
   // livraison en main propre : les bouteilles seront livrées plus tard, elles ne sortent pas du stock de la vente
-  const liv=el("label","check-papier livraison",`<input type="checkbox" id="sv-livraison"${sv.horsStock?" checked":""}> <span>📦 <b>Livraison en main propre</b> <small class="muted">Uniquement si les bouteilles sont livrées plus tard (elles ne sortent pas du stock de cette vente)</small></span>`);
+  const liv=el("label","check-papier livraison",`<input type="checkbox" id="sv-livraison"${sv.horsStock?" checked":""}> <span>📦 <b>Livraison en main propre</b> <small class="muted">Uniquement si les bouteilles sont livrées plus tard (elles ne sortent pas du stock de cet événement)</small></span>`);
   liv.querySelector("input").onchange=e=>{sv.horsStock=e.target.checked;renderLignes();};m.appendChild(liv);
   saisieProdCard=el("div","card");saisieProdCard.id="carte-produits";m.appendChild(saisieProdCard);renderLignes();
   const cp=el("div","card",`<h2>Paiement</h2>`);cp.id="carte-paiement";const pm=el("div","pmts une-ligne");
   const choix=pmtsVente(v);if(!choix.some(([p])=>p===sv.pmt))sv.pmt=choix[0][0];
-  if(v.association)cp.appendChild(txt("p","muted","Vente en Caisse centrale : l'organisateur encaisse, le domaine n'envoie pas de facture."));
+  if(v.association)cp.appendChild(txt("p","muted","Événement en Caisse centrale : l'organisateur encaisse, le domaine n'envoie pas de facture."));
   choix.forEach(([p,lab])=>{
     const [ico,...mots]=lab.split(" ");
     const b=el("button","pmt"+(sv.pmt===p?" sel":""),`<span class="pmt-ico" aria-hidden="true">${ico}</span><span>${mots.join(" ")}</span>`);
@@ -1968,13 +1968,13 @@ function renderSaisie(m){
     pm.appendChild(b);
   });
   cp.appendChild(pm);
-  const fam=el("label","case-famille",`<input type="checkbox" id="sv-famille"${sv.famille?" checked":""}><span><b>👪 Famille</b><small class="muted">Remise de ${REMISE_FAMILLE} % sur la transaction, sauf les framboises</small></span>`);
+  const fam=el("label","case-famille",`<input type="checkbox" id="sv-famille"${sv.famille?" checked":""}><span><b>👪 Famille</b><small class="muted">Remise de ${REMISE_FAMILLE} % sur la vente, sauf les framboises</small></span>`);
   fam.id="case-famille";fam.hidden=estGratuit(sv.pmt);
   fam.querySelector("input").onchange=e=>{sv.famille=e.target.checked;updateTotal();};
   cp.appendChild(fam);
   m.appendChild(cp);
   const tot=el("div","total",`<small>Total à encaisser</small><strong id="total-val" class="num">0,00 €</strong><small id="total-remise" class="num" hidden></small>`);tot.id="total-box";m.appendChild(tot);
-  const ok=el("button","btn go full","✓ Valider la transaction");ok.id="btn-valider";ok.onclick=submitTx;m.appendChild(ok);
+  const ok=el("button","btn go full","✓ Valider la vente");ok.id="btn-valider";ok.onclick=submitTx;m.appendChild(ok);
   const an=el("button","btn ghost full","Annuler");an.onclick=()=>go("vente",venteId);m.appendChild(an);
   updateTotal();
 }
@@ -2011,7 +2011,7 @@ function dessinerClientCaisse(cc){
   bR.onclick=()=>{c.nouveau=false;c.anonyme=false;dessinerClientCaisse(cc);};bN.onclick=()=>{c.nouveau=true;c.anonyme=false;dessinerClientCaisse(cc);};bA.onclick=()=>{c.anonyme=true;dessinerClientCaisse(cc);};
   modes.appendChild(bR);modes.appendChild(bN);modes.appendChild(bA);cc.appendChild(modes);
   // client qui ne veut pas donner ses coordonnées : vente enregistrée sans nom ni email, sans envoi de facture, hors fichier clients
-  if(c.anonyme){cc.appendChild(txt("p","msg info","👤 Client anonyme : pour un client qui ne donne pas ses coordonnées. Il est enregistré sous un nom du type « SainteCroix_client_anonyme_001 », sans email : aucune facture n'est envoyée. S'il veut une facture, ouvrez-la depuis la transaction pour l'imprimer."));return;}
+  if(c.anonyme){cc.appendChild(txt("p","msg info","👤 Client anonyme : pour un client qui ne donne pas ses coordonnées. Il est enregistré sous un nom du type « SainteCroix_client_anonyme_001 », sans email : aucune facture n'est envoyée. S'il veut une facture, ouvrez-la depuis la vente pour l'imprimer."));return;}
   if(!c.nouveau){
     if(!estMembre){cc.appendChild(txt("p","muted","La recherche dans le fichier clients est réservée aux membres connectés."));
       const b=el("button","btn ghost sm","Se connecter avec Google");b.onclick=()=>sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.origin+location.pathname,queryParams:{prompt:"select_account"}}});cc.appendChild(b);return;}
@@ -2283,7 +2283,7 @@ async function envoyerFactureAuto(id){
   const doc=x.type==="avoir"?"Avoir":"Facture",acc=x.type==="avoir"?"":"e";
   try{const {blob}=await pdfFacture(x);const a=await envoyerFactureEmail(x,blob);
     const canal=(x.facture_envois||[]).slice(-1)[0]?.canal;flash(`${doc}${x.facture?" "+x.facture:""} envoyé${acc} ${canal==="sms"?"par SMS au":"à"} ${a}.`,"ok");}
-  catch(e){console.error(e);flash(`⚠️ ${doc} non envoyé${acc} : ${e.message||"l'envoi a échoué"}. Bouton « Envoyer » sur la transaction.`);}
+  catch(e){console.error(e);flash(`⚠️ ${doc} non envoyé${acc} : ${e.message||"l'envoi a échoué"}. Bouton « Envoyer » sur la vente.`);}
   render();
 }
 async function renvoyerFacture(x){
@@ -2328,7 +2328,7 @@ async function envoyerToutes(liste,btn){
   btn.disabled=true;let ok=0,ko=0;
   for(const x of liste){btn.textContent=`Envoi… ${ok+ko+1}/${liste.length}`;
     try{const {blob}=await pdfFacture(x);await envoyerFactureEmail(x,blob);ok++;}catch(e){ko++;}}
-  flash(`${ok} facture${ok>1?"s":""} envoyée${ok>1?"s":""}${ko?`, ${ko} non envoyée${ko>1?"s":""} (voir les transactions)`:""}.`,ko?"":"ok");
+  flash(`${ok} facture${ok>1?"s":""} envoyée${ok>1?"s":""}${ko?`, ${ko} non envoyée${ko>1?"s":""} (voir les ventes)`:""}.`,ko?"":"ok");
   render();
 }
 function reprendreFacture(){
@@ -2412,7 +2412,7 @@ async function facturePdf(x,v,cl,num){
   return d.output("blob");
 }
 async function ouvrirFacture(id,auto){
-  const x=txs.find(t=>t.id===id);if(!x)return flash("Transaction introuvable.");
+  const x=txs.find(t=>t.id===id);if(!x)return flash("Vente introuvable.");
   if(x.paiement==="Caisse centrale")return flash("Vente en Caisse centrale : pas de facture du domaine.");
   if(enAttente(x))return flash("La facture sera disponible une fois le paiement par carte confirmé.");
   const v=ventes.find(w=>w.id===x.venteId);
@@ -2477,7 +2477,7 @@ async function submitTx(){
   if(busy)return;
   ouvrirAudio();
   const v=getVente();
-  if(!v||v.cloturee)return flash("Cette vente est clôturée.");
+  if(!v||v.cloturee)return flash("Cet événement est clôturé.");
   if(!sv.vendeur.trim())return flash("Indiquez votre prénom de vendeur.");
   const gratuit=estGratuit(sv.pmt),centrale=sv.pmt==="Caisse centrale";
   const anonyme=!!sv.client.anonyme;
@@ -2522,7 +2522,7 @@ async function submitTx(){
     store.set(VENDEUR_KEY,sv.vendeur.trim());
     if(!txs.find(x=>x.id===id))txs.push({id,...tx});
     sv=blankSv();horsOpen=false;
-    busy=false;go("vente",v.id);sonCaisse();flash(enAttente(tx)?`Transaction enregistrée : ${fmt(tx.total)}, en attente du paiement SumUp.`:`Transaction enregistrée : ${fmt(tx.total)}.`,"ok");
+    busy=false;go("vente",v.id);sonCaisse();flash(enAttente(tx)?`Vente enregistrée : ${fmt(tx.total)}, en attente du paiement SumUp.`:`Vente enregistrée : ${fmt(tx.total)}.`,"ok");
     // la facture reste proposée au retour de l'app SumUp (la page est alors rechargée)
     if(gratuit||centrale){}
     else{factureEnAttente.set(id,contact);store.set(FACTURE_KEY,JSON.stringify({id,contact,t:Date.now()}));}
@@ -2550,11 +2550,11 @@ async function exportCSV(v){
       "Total TTC":tot,"Total HT":ht(tot),"TVA":r2(tot-ht(tot)),"Remise":x.remise?`${x.remise.type} -${x.remise.taux} %`:"",
       "Paiement":x.paiement,"Vendeur":x.vendeurPrenom||"","Facture envoyée":env?`${new Date(env.date).toLocaleDateString("fr-FR")} (${env.canal==="sms"?"SMS":"email"})`:x.facturePapier?"Papier":""});});});
   const ca=t.reduce((s,x)=>s+montant(x),0),btl=t.reduce((s,x)=>s+(x.lignes||[]).reduce((a,l)=>a+(l.qte||0),0),0);
-  const recap=[["Vente",v.nom],["Lieu",v.lieu||""],["Période",periode(v)],["Encaissement",v.association?"Caisse centrale":"Domaine"],["Vendeur principal",v.vendeurPrincipal||""],[],
-    ["Chiffre d'affaires TTC",r2(ca)],["Chiffre d'affaires HT",ht(ca)],["TVA",r2(ca-ht(ca))],["Transactions",t.filter(x=>x.type!=="avoir").length],["Bouteilles",btl],[],
-    ["Par moyen de paiement","Transactions","Montant TTC"]];
+  const recap=[["Événement",v.nom],["Lieu",v.lieu||""],["Période",periode(v)],["Encaissement",v.association?"Caisse centrale":"Domaine"],["Vendeur principal",v.vendeurPrincipal||""],[],
+    ["Chiffre d'affaires TTC",r2(ca)],["Chiffre d'affaires HT",ht(ca)],["TVA",r2(ca-ht(ca))],["Ventes",t.filter(x=>x.type!=="avoir").length],["Bouteilles",btl],[],
+    ["Par moyen de paiement","Ventes","Montant TTC"]];
   PMTS.concat(GRATUITS.map(g=>[g,g])).forEach(([p])=>{const lp=t.filter(x=>x.paiement===p);if(lp.length)recap.push([p,lp.length,r2(lp.reduce((a,x)=>a+montant(x),0))]);});
-  recap.push([],["Par vendeur","Transactions","Montant TTC"]);
+  recap.push([],["Par vendeur","Ventes","Montant TTC"]);
   const parV={};t.forEach(x=>{const k=x.vendeurPrenom||"Non renseigné";parV[k]=parV[k]||[0,0];parV[k][0]++;parV[k][1]+=montant(x);});
   Object.entries(parV).sort((a,b)=>b[1][1]-a[1][1]).forEach(([k,[n,s]])=>recap.push([k,n,r2(s)]));
   recap.push([],["Par produit","Bouteilles","Montant TTC","Offertes"]);
@@ -2563,7 +2563,7 @@ async function exportCSV(v){
   recap.push([],["Stock","Format","Emporté","Vendu","Dégustation","Restant"]);
   v.refs.forEach(r=>{const vd=venduDe(v.id,r.id),dg=degusteDe(r);recap.push([r.nom,r.format,r.stock||"sans limite",vd,dg||"",r.stock?r.stock-vd-dg:""]);});
   const wb=XLSX.utils.book_new();
-  const wsD=XLSX.utils.json_to_sheet(detail.length?detail:[{"Date":"Aucune transaction"}]);
+  const wsD=XLSX.utils.json_to_sheet(detail.length?detail:[{"Date":"Aucune vente"}]);
   wsD["!cols"]=Object.keys(detail[0]||{Date:1}).map(k=>({wch:Math.max(10,Math.min(32,k.length+4))}));wsD["!autofilter"]={ref:wsD["!ref"]};
   const wsR=XLSX.utils.aoa_to_sheet(recap);wsR["!cols"]=[{wch:30},{wch:14},{wch:14},{wch:12},{wch:12},{wch:10}];
   XLSX.utils.book_append_sheet(wb,wsR,"Récap");XLSX.utils.book_append_sheet(wb,wsD,"Détail");
@@ -2581,7 +2581,7 @@ async function exportComptable(annee){
     .sort((a,b)=>String(a.facture).localeCompare(String(b.facture)));
   const factures=t.map(x=>{const c=clientOf(x),v=ventes.find(w=>w.id===x.venteId)||{},env=(x.facture_envois||[]).slice(-1)[0];
     return {"N° facture":x.facture,"Type":x.type==="avoir"?"Remboursé - avoir":"Facture","Date":x.date?new Date(x.date).toLocaleDateString("fr-FR"):"",
-      "Vente":v.nom||"","Lieu":v.lieu||"","Client":c.pro?(c.raisonSociale||""):[c.prenom,c.nom].filter(Boolean).join(" ")||nomClient(x),"Type de client":c.pro?"Professionnel":"Particulier",
+      "Événement":v.nom||"","Lieu":v.lieu||"","Client":c.pro?(c.raisonSociale||""):[c.prenom,c.nom].filter(Boolean).join(" ")||nomClient(x),"Type de client":c.pro?"Professionnel":"Particulier",
       "SIREN":c.siren||"","N° TVA client":c.tvaClient||"","Code postal":c.cp||"","Moyen de paiement":x.paiement||"",
       "Statut":x.type==="avoir"?"Avoir":virementAttendu(x)?"À régler (virement)":"Acquittée",
       "Total HT":ht(x.total),"TVA 20 %":r2(x.total-ht(x.total)),"Total TTC":r2(x.total),
@@ -2611,7 +2611,7 @@ function renderAdmin(m){
 
   // raccourcis vers les sections de la page
   {const nav=el("nav","adm-nav");nav.setAttribute("aria-label","Sections de l'administration");
-    [["adm-ca","CA"],["adm-ventes","Ventes"],["adm-produits","Produits"],["adm-clients","Clients"],["adm-acces","Vendeurs et accès"]].forEach(([id,l])=>{
+    [["adm-ca","CA"],["adm-ventes","Événements"],["adm-produits","Produits"],["adm-clients","Clients"],["adm-acces","Vendeurs et accès"]].forEach(([id,l])=>{
       const b=el("button","chip",l);b.onclick=()=>{const z=document.getElementById(id);if(z)z.scrollIntoView({behavior:"smooth",block:"start"});else flash("Rien à afficher pour « "+l+" » sur cette période.");};nav.appendChild(b);});
     m.appendChild(nav);}
   // filtre par année
@@ -2622,17 +2622,17 @@ function renderAdmin(m){
   m.appendChild(chips);
 
   const k=el("div","grid2");k.id="adm-ca";
-  [[fmt(ca),"Chiffre d'affaires"],[t.length,"Transactions"],[art,"Articles vendus"],[fmt(t.length?ca/t.length:0),"Panier moyen"]]
+  [[fmt(ca),"Chiffre d'affaires"],[t.length,"Ventes"],[art,"Articles vendus"],[fmt(t.length?ca/t.length:0),"Panier moyen"]]
     .forEach(([val,lab])=>k.appendChild(el("div","kpi",`<div class="val num">${val}</div><div class="lab">${lab}</div>`)));
   m.appendChild(k);
 
-  if(downloads&&t.length){const e=el("button","btn ghost full","Exporter toutes les transactions (CSV)");e.onclick=()=>exportGlobal(vs,t);m.appendChild(e);}
+  if(downloads&&t.length){const e=el("button","btn ghost full","Exporter toutes les ventes (CSV)");e.onclick=()=>exportGlobal(vs,t);m.appendChild(e);}
 
-  if(!vs.length){m.appendChild(el("div","empty","Aucune vente sur cette période."));renderAdminAcces(m,{});return;}
+  if(!vs.length){m.appendChild(el("div","empty","Aucun événement sur cette période."));renderAdminAcces(m,{});return;}
 
   // par vente
-  const cv=el("div","card","<h2>Par vente</h2>");cv.id="adm-ventes";
-  const tb=el("div","tbl-wrap");const table=el("table","tbl",`<thead><tr><th>Vente</th><th class="r">Trans.</th><th class="r">CA</th></tr></thead>`);
+  const cv=el("div","card","<h2>Par événement</h2>");cv.id="adm-ventes";
+  const tb=el("div","tbl-wrap");const table=el("table","tbl",`<thead><tr><th>Événement</th><th class="r">Ventes</th><th class="r">CA</th></tr></thead>`);
   const body=el("tbody");
   vs.forEach(v=>{
     const tv=t.filter(x=>x.venteId===v.id);const s=tv.reduce((a,x)=>a+montant(x),0);
@@ -2689,7 +2689,7 @@ function renderAdmin(m){
 async function exportGlobal(vs,t){
   const byId=Object.fromEntries(vs.map(v=>[v.id,v]));
   const rows=[["VENTES RAVIGNAN — "+(adminYear==="all"?"toutes années":adminYear)],[""],
-    ["VENTE","LIEU","DATE","CLIENT","PRENOM","TEL","EMAIL","PRODUIT","FORMAT","QTE","PRIX UNIT.","TOTAL LIGNE","PAIEMENT","VENDEUR"]];
+    ["ÉVÉNEMENT","LIEU","DATE","CLIENT","PRENOM","TEL","EMAIL","PRODUIT","FORMAT","QTE","PRIX UNIT.","TOTAL LIGNE","PAIEMENT","VENDEUR"]];
   [...t].sort((a,b)=>(a.date||"").localeCompare(b.date||"")).forEach(x=>{
     const v=byId[x.venteId]||{};
     (x.lignes||[]).forEach(l=>rows.push([v.nom||"",v.lieu||"",x.date?new Date(x.date).toLocaleString("fr-FR"):"",clientOf(x).nom||"",clientOf(x).prenom||"",clientOf(x).tel||"",clientOf(x).email||"",
@@ -3967,7 +3967,7 @@ function renderClients(m){
   [["total","Plus gros clients"],["recent","Achat le plus récent"],["nom","Nom (A→Z)"]].forEach(([v,l])=>{const o=el("option");o.value=v;o.textContent=l;o.selected=crmTri===v;tri.appendChild(o);});
   tri.onchange=()=>{crmTri=tri.value;dessinerListe();};
   // clients d'une vente : pour n'inviter un client qu'aux ventes auxquelles il participe
-  const selV=el("select");selV.setAttribute("aria-label","Clients d'une vente");selV.style.cssText="border:1px solid var(--line);border-radius:8px;padding:5px 8px;background:var(--surface)";
+  const selV=el("select");selV.setAttribute("aria-label","Clients d'un événement");selV.style.cssText="border:1px solid var(--line);border-radius:8px;padding:5px 8px;background:var(--surface)";
   {const nb=new Map();tous.forEach(c=>(c.groupes||[]).forEach(g=>nb.set(g,(nb.get(g)||0)+1)));
     [["","Tous les groupes"],...[...nb].sort((a,b)=>a[0].localeCompare(b[0])).map(([g,n])=>[g,"Groupe : "+g+" ("+n+")"])].forEach(([v,l])=>{const o=el("option");o.value=v;o.textContent=l;o.selected=crmVente===v;selV.appendChild(o);});}
   selV.setAttribute("aria-label","Groupe de clients");
@@ -4015,7 +4015,7 @@ function ficheClient(c,fermer){
   const x=el("button","x","×");x.type="button";x.setAttribute("aria-label","Fermer");x.onclick=fermer;h.appendChild(x);f.appendChild(h);
   if(!nouveau)f.appendChild(badgesOrigine(c));
   if(!nouveau&&c.groupes?.length){const gg=el("div","groupes-mini");gg.appendChild(txt("span","muted","Groupes : "));c.groupes.forEach(g=>gg.appendChild(txt("span","tag-groupe",g)));f.appendChild(gg);}
-  if(!nouveau&&c.ventes?.length)f.appendChild(txt("p","muted","🗓️ Ventes : "+c.ventes.map(x=>x.nom).join(", ")));
+  if(!nouveau&&c.ventes?.length)f.appendChild(txt("p","muted","🗓️ Événements : "+c.ventes.map(x=>x.nom).join(", ")));
   if(!nouveau&&c.historique?.length){const hm=c.historique[c.historique.length-1];f.appendChild(txt("p","muted",`✏️ Modifiée le ${new Date(hm.date).toLocaleDateString("fr-FR")} par ${hm.par||"?"} : ${(hm.champs||[]).join(", ")}${c.historique.length>1?` (${c.historique.length} modifications)`:""}`));}
   if(!nouveau&&c.doublons?.length){const bd=el("div","doublons");bd.appendChild(txt("b","","⚠️ Doublons possibles (même nom ou même téléphone)"));
     c.doublons.forEach(o=>{const r=el("div","doublon-ligne");const t=el("span");t.appendChild(txt("b","",nomFiche(o)));t.appendChild(txt("span","muted"," · "+[o.email,o.tel,o.ville,o.nbAchats?o.nbAchats+" achat"+(o.nbAchats>1?"s":""):""].filter(Boolean).join(" · ")));r.appendChild(t);
@@ -4259,7 +4259,7 @@ function definirMotDePasse(mb){
 // vendeurs et accès : une seule liste (connexion + nom de vendeur), avec le chiffre d'affaires de chacun sur la période choisie
 function renderAdminAcces(m,vend={}){
   const c=el("div","card adm-acces",`<h2>Vendeurs et accès</h2>
-    <p class="muted">Chaque personne de la liste peut se connecter (Google si son adresse est Gmail, sinon email + mot de passe défini ici avec « 🔑 Mot de passe ») et vendre : son nom est proposé à la création d'une vente et à la caisse. Chiffre d'affaires sur la période choisie.</p>`);
+    <p class="muted">Chaque personne de la liste peut se connecter (Google si son adresse est Gmail, sinon email + mot de passe défini ici avec « 🔑 Mot de passe ») et vendre : son nom est proposé à la création d'un événement et à la caisse. Chiffre d'affaires sur la période choisie.</p>`);
   c.id="adm-acces";const liste=el("div","stack");c.appendChild(liste);
   m.appendChild(c);
   (async()=>{
@@ -4278,7 +4278,7 @@ function renderAdminAcces(m,vend={}){
       const id=el("div","membre-id");const nm=el("input");nm.value=mb.nom||"";nm.placeholder="Nom à afficher";nm.setAttribute("aria-label","Nom de "+mb.email);
       nm.onchange=()=>majMembre(mb.email,{nom:nm.value.trim()||null});id.appendChild(nm);
       const n=el("span","muted");n.textContent=mb.email;id.appendChild(n);
-      {const o=caDe(mb);const ca=el("span","muted num membre-ca");ca.textContent=o?`💶 ${fmt(o.ca)} · ${o.n} transaction${o.n>1?"s":""}`:"Aucune vente sur la période";id.appendChild(ca);}
+      {const o=caDe(mb);const ca=el("span","muted num membre-ca");ca.textContent=o?`💶 ${fmt(o.ca)} · ${o.n} vente${o.n>1?"s":""}`:"Aucune vente sur la période";id.appendChild(ca);}
       r.appendChild(id);
       const sel=el("select");sel.setAttribute("aria-label","Rôle de "+mb.email);
       sel.style.cssText="border:1px solid var(--line);border-radius:8px;padding:4px 6px;background:var(--surface)";
@@ -4395,12 +4395,12 @@ function renderAuth(m,besoin){
   if(authState==="denied"){
     c.innerHTML=besoin==="membre"||!estMembre
       ?`<h2>Accès non autorisé</h2><p class="muted">L'adresse <b>${esc(myEmail)}</b> n'est pas dans la liste des accès. Demandez à un administrateur de vous ajouter.</p>`
-      :`<h2>Réservé aux administrateurs</h2><p class="muted">L'adresse <b>${esc(myEmail)}</b> est membre, mais pas administrateur. Les ventes et la caisse vous sont ouvertes.</p>`;
+      :`<h2>Réservé aux administrateurs</h2><p class="muted">L'adresse <b>${esc(myEmail)}</b> est membre, mais pas administrateur. Les événements et la caisse vous sont ouvertes.</p>`;
     const b=el("button","btn ghost full","Se connecter avec une autre adresse");b.type="button";b.onclick=logout;c.appendChild(b);
     m.appendChild(c);return;
   }
   c.innerHTML=`<p class="brand-mark">Connexion</p><h2 style="font-size:22px">Espace famille et administration</h2>
-    <p class="muted">${besoin==="membre"?"Les ventes et la caisse sont réservées aux vendeurs. ":besoin==="prive"?"Cette page est réservée aux administrateurs. ":""}Connectez-vous avec votre compte Google. Seules les adresses ajoutées par un administrateur ont accès.</p>
+    <p class="muted">${besoin==="membre"?"Les événements et la caisse sont réservées aux vendeurs. ":besoin==="prive"?"Cette page est réservée aux administrateurs. ":""}Connectez-vous avec votre compte Google. Seules les adresses ajoutées par un administrateur ont accès.</p>
     <button class="btn google full" type="button" id="login-google"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2c-2 1.5-4.5 2.4-7.2 2.4-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Se connecter avec Google</button>
     <div class="ou-sep"><span>ou, sans Gmail</span></div>
     <div class="field"><label for="login-email">Adresse email</label><input id="login-email" type="email" autocomplete="username" placeholder="prenom@exemple.fr" required></div>
@@ -4473,7 +4473,7 @@ async function iaRepondre(question){
   const a=(...mots)=>mots.some(m=>(" "+q+" ").includes(m));
   // aide
   if(a("aide","que sais","quoi demander","tu sais faire","peux tu faire"))
-    return "Demandez-moi le stock d'un millésime, son prix, sa note de dégustation, le chiffre d'affaires de la vente, qui a le plus vendu, les paiements en attente, ou ce qu'a acheté un client.";
+    return "Demandez-moi le stock d'un millésime, son prix, sa note de dégustation, le chiffre d'affaires de l'événement, qui a le plus vendu, les paiements en attente, ou ce qu'a acheté un client.";
   // dégustation
   if(a("degust","note","nez","bouche","robe","arome","gout","accord")){
     if(!iaDegu)iaDegu=await chargerContenu("degustation").catch(()=>null);
@@ -4487,7 +4487,7 @@ async function iaRepondre(question){
   if(a("prix","coute","tarif","combien vaut")){
     if(!an)return "De quel millésime voulez-vous le prix ?";
     const enVente=v?iaRefsDe(v,an,q):[];
-    if(enVente.length)return `Sur la vente « ${v.nom} », le ${an} est à ${enVente.map(r=>`${iaEur(r.prix)} en ${r.format}`).join(", ")}.`;
+    if(enVente.length)return `Sur l'événement « ${v.nom} », le ${an} est à ${enVente.map(r=>`${iaEur(r.prix)} en ${r.format}`).join(", ")}.`;
     const m=MILL.find(x=>x.an===an);if(!m)return `Je n'ai pas de prix pour le ${an}.`;
     return `Le ${an} est à ${m.formats.map(f=>`${iaEur(f.p)} en ${f.f}`).join(", ")}.`;
   }
@@ -4498,17 +4498,17 @@ async function iaRepondre(question){
   }
   // stock
   if(a("stock","reste","restant","rupture","combien de bouteille","il en reste")){
-    if(!v)return "Il n'y a aucune vente pour l'instant.";
+    if(!v)return "Il n'y a aucun événement pour l'instant.";
     const refs=an||iaRefsDe(v,"",q).length?iaRefsDe(v,an,q):v.refs||[];
-    if(!refs.length)return `Le ${an||"produit"} n'est pas dans la vente « ${v.nom} ».`;
+    if(!refs.length)return `Le ${an||"produit"} n'est pas dans l'événement « ${v.nom} ».`;
     const etat=r=>{const reste=r.stock?resteDispo(v,r):null;return `${r.nom} ${r.format} : ${reste===null?"sans limite, "+iaPl(venduDe(v.id,r.id),"vendue"):reste<=0?(reste<0?`à découvert de ${-reste}`:"plus rien"):iaPl(reste,"bouteille")}`;};
-    if(refs.length<=3)return `Sur la vente « ${v.nom} », ${refs.map(etat).join(" ; ")}.`;
+    if(refs.length<=3)return `Sur l'événement « ${v.nom} », ${refs.map(etat).join(" ; ")}.`;
     const bas=refs.filter(r=>r.stock&&resteDispo(v,r)<=2);
-    return `La vente « ${v.nom} » a ${iaPl(refs.length,"produit")}.${bas.length?` Attention, presque plus de : ${bas.map(etat).join(" ; ")}.`:" Aucun produit n'est presque épuisé."} Demandez-moi un millésime pour le détail.`;
+    return `L'événement « ${v.nom} » a ${iaPl(refs.length,"produit")}.${bas.length?` Attention, presque plus de : ${bas.map(etat).join(" ; ")}.`:" Aucun produit n'est presque épuisé."} Demandez-moi un millésime pour le détail.`;
   }
   // vendeurs
   if(a("vendeur","qui a vendu","qui a le plus","meilleur","classement")){
-    if(!v)return "Il n'y a aucune vente pour l'instant.";
+    if(!v)return "Il n'y a aucun événement pour l'instant.";
     const par={};tv.forEach(x=>{const n=x.vendeurPrenom||"Inconnu";par[n]=(par[n]||0)+montant(x);});
     const cl=Object.entries(par).filter(x=>x[1]>0).sort((x,y)=>y[1]-x[1]);if(!cl.length)return `Personne n'a encore vendu sur « ${v.nom} ».`;
     return `Sur « ${v.nom} », ${cl.slice(0,3).map(([n,m],i)=>`${i?"":"en tête "}${n} avec ${iaEur(m)}`).join(", puis ")}.`;
@@ -4530,19 +4530,19 @@ async function iaRepondre(question){
   // chiffre d'affaires
   if(a("chiffre","ca ","combien on a","combien avons","vendu","total","encaisse","recette","aujourd")){
     if(a("aujourd")){const auj=new Date().toDateString(),t=txs.filter(x=>x.date&&new Date(x.date).toDateString()===auj);
-      return t.length?`Aujourd'hui : ${iaPl(t.length,"transaction")}, ${iaEur(t.reduce((s,x)=>s+montant(x),0))}.`:"Pas encore de vente aujourd'hui.";}
-    if(!v)return "Il n'y a aucune vente pour l'instant.";
+      return t.length?`Aujourd'hui : ${iaPl(t.length,"vente")}, ${iaEur(t.reduce((s,x)=>s+montant(x),0))}.`:"Pas encore de vente aujourd'hui.";}
+    if(!v)return "Il n'y a aucun événement pour l'instant.";
     const btl=tv.reduce((s,x)=>s+(x.lignes||[]).reduce((a2,l)=>a2+(l.qte||0),0),0);
-    return `La vente « ${v.nom} » fait ${iaEur(tv.reduce((s,x)=>s+montant(x),0))}, en ${iaPl(tv.length,"transaction")} et ${iaPl(btl,"bouteille")}.`;
+    return `L'événement « ${v.nom} » fait ${iaEur(tv.reduce((s,x)=>s+montant(x),0))}, en ${iaPl(tv.length,"vente")} et ${iaPl(btl,"bouteille")}.`;
   }
   // ventes
-  if(a("vente","quelle vente","en cours","prochaine")){
+  if(a("vente","quelle vente","evenement","quel evenement","en cours","prochaine")){
     const enCours=ventes.filter(x=>!x.cloturee);
-    return enCours.length?`${iaPl(enCours.length,"vente")} en cours : ${enCours.map(x=>`« ${x.nom} » à ${x.lieu||"?"}`).join(", ")}.`:"Aucune vente en cours.";
+    return enCours.length?`${iaPl(enCours.length,"événement")} en cours : ${enCours.map(x=>`« ${x.nom} » à ${x.lieu||"?"}`).join(", ")}.`:"Aucun événement en cours.";
   }
   if(a("bonjour","salut","adishatz","coucou"))return `Adishatz ${(monPrenom||"").split(" ")[0]} ! Que voulez-vous savoir ?`;
   if(a("merci"))return "Avec plaisir, macarel !";
-  return "Hè bé, je n'ai pas compris. Demandez-moi par exemple : combien il reste de 1992, le prix du 1983, la note du 1987, ou le chiffre de la vente.";
+  return "Hè bé, je n'ai pas compris. Demandez-moi par exemple : combien il reste de 1992, le prix du 1983, la note du 1987, ou le chiffre de l'événement.";
 }
 async function iaDemander(question){
   question=String(question||"").trim();if(!question||iaOccupe)return;
@@ -4557,7 +4557,7 @@ async function iaDemander(question){
 }
 function iaOuvrir(ouvert){
   qs("#ia-panel").hidden=!ouvert;qs("#ia-btn").setAttribute("aria-expanded",String(ouvert));
-  if(ouvert){if(!iaMsgs.length&&!qs("#ia-fil").children.length)iaAjouter("assistant",`Adishatz ${(monPrenom||"").split(" ")[0]} ! Demandez-moi une vente, un millésime ou un client${SR?" : appuyez sur le micro et parlez.":"."}`);
+  if(ouvert){if(!iaMsgs.length&&!qs("#ia-fil").children.length)iaAjouter("assistant",`Adishatz ${(monPrenom||"").split(" ")[0]} ! Demandez-moi un événement, un millésime ou un client${SR?" : appuyez sur le micro et parlez.":"."}`);
     try{speechSynthesis.getVoices();}catch(e){}if(!SR)qs("#ia-texte").focus();}
   else{try{speechSynthesis.cancel();iaEcoute&&iaEcoute.abort();}catch(e){}}
 }
