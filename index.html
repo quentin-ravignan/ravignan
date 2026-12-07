@@ -324,7 +324,8 @@ details.mill-d p{margin:6px 0 0;line-height:1.5}
 .btn-annuler{background:var(--bad-soft);color:var(--bad);border:1px solid var(--bad);border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .btn-annuler:hover{background:var(--bad);color:#fff}
 .adm-nav{position:sticky;top:0;z-index:5;display:flex;gap:6px;flex-wrap:wrap;padding:8px 0;background:var(--bg);margin-bottom:6px;border-bottom:1px solid var(--line)}
-#adm-ca,#adm-ventes,#adm-produits,#adm-vendeurs,#adm-clients,#adm-acces{scroll-margin-top:60px}
+#adm-ca,#adm-ventes,#adm-produits,#adm-clients,#adm-acces{scroll-margin-top:60px}
+.membre-ca{display:block;font-size:12px}
 .mes-ventes{font-size:12px;margin:6px 0 2px}.card.vente.mienne{border-left:4px solid var(--accent)}
 .vendeur-ligne{font-size:13px;padding:2px 4px 8px}
 .ctrl.ctrl-ligne{display:flex;flex-wrap:nowrap;align-items:center;gap:10px}.ctrl.ctrl-ligne .offert{white-space:nowrap}
@@ -2610,7 +2611,7 @@ function renderAdmin(m){
 
   // raccourcis vers les sections de la page
   {const nav=el("nav","adm-nav");nav.setAttribute("aria-label","Sections de l'administration");
-    [["adm-ca","CA"],["adm-ventes","Ventes"],["adm-produits","Produits"],["adm-vendeurs","Vendeurs"],["adm-clients","Clients"],["adm-acces","Accès"]].forEach(([id,l])=>{
+    [["adm-ca","CA"],["adm-ventes","Ventes"],["adm-produits","Produits"],["adm-clients","Clients"],["adm-acces","Vendeurs et accès"]].forEach(([id,l])=>{
       const b=el("button","chip",l);b.onclick=()=>{const z=document.getElementById(id);if(z)z.scrollIntoView({behavior:"smooth",block:"start"});else flash("Rien à afficher pour « "+l+" » sur cette période.");};nav.appendChild(b);});
     m.appendChild(nav);}
   // filtre par année
@@ -2627,7 +2628,7 @@ function renderAdmin(m){
 
   if(downloads&&t.length){const e=el("button","btn ghost full","Exporter toutes les transactions (CSV)");e.onclick=()=>exportGlobal(vs,t);m.appendChild(e);}
 
-  if(!vs.length){m.appendChild(el("div","empty","Aucune vente sur cette période."));renderAdminAcces(m);return;}
+  if(!vs.length){m.appendChild(el("div","empty","Aucune vente sur cette période."));renderAdminAcces(m,{});return;}
 
   // par vente
   const cv=el("div","card","<h2>Par vente</h2>");cv.id="adm-ventes";
@@ -2656,14 +2657,15 @@ function renderAdmin(m){
   const g=el("div","stack");
   const parPmt=PMTS.map(([p,lab])=>[lab,t.filter(x=>x.paiement===p).reduce((s,x)=>s+montant(x),0)]).filter(x=>x[1]>0);
   const vend={};t.forEach(x=>{const n=(x.vendeurPrenom||"—").trim();const o=vend[n]||(vend[n]={n:0,ca:0});o.n++;o.ca+=montant(x);});
-  const blocs=[["Par moyen de paiement",parPmt.map(([l,s])=>[l,fmt(s)])],["Par vendeur",Object.entries(vend).sort((a,b)=>b[1].ca-a[1].ca).map(([n,o])=>[n,`${fmt(o.ca)} <span class="muted">· ${o.n}</span>`])]];
+  const blocs=[["Par moyen de paiement",parPmt.map(([l,s])=>[l,fmt(s)])]];
   blocs.forEach(([titre,rows])=>{
     if(!rows.length)return;
-    const c=el("div","card",`<h2>${titre}</h2>`);if(titre==="Par vendeur")c.id="adm-vendeurs";
+    const c=el("div","card",`<h2>${titre}</h2>`);
     rows.forEach(([a,b])=>c.appendChild(el("div","row",`<span style="font-size:14px;min-width:0">${esc(a)}</span><span class="num" style="font-size:14px">${b}</span>`)));
     g.appendChild(c);
   });
   m.appendChild(g);
+  const venteParVendeur=vend;
 
   // clients
   const cl={};
@@ -2681,7 +2683,7 @@ function renderAdmin(m){
     tbl.appendChild(b);w.appendChild(tbl);cc.appendChild(w);m.appendChild(cc);
   }
   renderReglages(m);
-  renderAdminAcces(m);
+  renderAdminAcces(m,venteParVendeur);
 }
 
 async function exportGlobal(vs,t){
@@ -4254,14 +4256,18 @@ function definirMotDePasse(mb){
   const an=el("button","link","Annuler");an.onclick=()=>m.remove();sh.appendChild(an);
   m.appendChild(sh);m.onclick=e=>{if(e.target===m)m.remove();};document.body.appendChild(m);setTimeout(()=>i.focus(),50);
 }
-function renderAdminAcces(m){
-  const c=el("div","card adm-acces",`<h2>Accès au site et vendeurs</h2>
-    <p class="muted">Une seule liste : chaque personne peut se connecter (avec Google si son adresse est Gmail, sinon avec son email et un mot de passe défini ici par un administrateur : bouton « 🔑 Mot de passe ») et son nom est proposé comme vendeur à la création d'une vente et à la caisse. Les administrateurs voient la page Administration et gèrent cette liste.</p>`);
+// vendeurs et accès : une seule liste (connexion + nom de vendeur), avec le chiffre d'affaires de chacun sur la période choisie
+function renderAdminAcces(m,vend={}){
+  const c=el("div","card adm-acces",`<h2>Vendeurs et accès</h2>
+    <p class="muted">Chaque personne de la liste peut se connecter (Google si son adresse est Gmail, sinon email + mot de passe défini ici avec « 🔑 Mot de passe ») et vendre : son nom est proposé à la création d'une vente et à la caisse. Chiffre d'affaires sur la période choisie.</p>`);
   c.id="adm-acces";const liste=el("div","stack");c.appendChild(liste);
   m.appendChild(c);
   (async()=>{
     const {data,error}=await sb.from("membres").select("email,role,nom,photo").order("nom",{nullsFirst:true}).order("email");
     if(error){liste.appendChild(el("p","muted","Impossible de charger la liste."));return;}
+    const cle=n=>normTxt(String(n||"")).trim(),vus=new Set();
+    const caDe=mb=>{const o=vend[Object.keys(vend).find(k=>cle(k)&&cle(k)===cle(mb.nom))]||null;if(o)vus.add(cle(mb.nom));return o;};
+    data.sort((a,b)=>((vend[b.nom]?.ca)||0)-((vend[a.nom]?.ca)||0));
     data.forEach(mb=>{
       const r=el("div","email-row membre-row");
       {const ph=el("label","membre-photo");ph.title="Changer la photo de "+(mb.nom||mb.email);
@@ -4271,7 +4277,9 @@ function renderAdminAcces(m){
         ph.appendChild(fi);r.appendChild(ph);}
       const id=el("div","membre-id");const nm=el("input");nm.value=mb.nom||"";nm.placeholder="Nom à afficher";nm.setAttribute("aria-label","Nom de "+mb.email);
       nm.onchange=()=>majMembre(mb.email,{nom:nm.value.trim()||null});id.appendChild(nm);
-      const n=el("span","muted");n.textContent=mb.email;id.appendChild(n);r.appendChild(id);
+      const n=el("span","muted");n.textContent=mb.email;id.appendChild(n);
+      {const o=caDe(mb);const ca=el("span","muted num membre-ca");ca.textContent=o?`💶 ${fmt(o.ca)} · ${o.n} transaction${o.n>1?"s":""}`:"Aucune vente sur la période";id.appendChild(ca);}
+      r.appendChild(id);
       const sel=el("select");sel.setAttribute("aria-label","Rôle de "+mb.email);
       sel.style.cssText="border:1px solid var(--line);border-radius:8px;padding:4px 6px;background:var(--surface)";
       [["vendeur","Membre (famille, vendeur)"],["admin","Administrateur"]].forEach(([v,l])=>{const o=el("option");o.value=v;o.textContent=l;if(mb.role===v)o.selected=true;sel.appendChild(o);});
@@ -4284,6 +4292,10 @@ function renderAdminAcces(m){
       else r.appendChild(el("span","badge closed","vous"));
       liste.appendChild(r);
     });
+    // ventes saisies sous un nom qui n'est pas dans la liste (ancien vendeur, faute de frappe…)
+    const autres=Object.entries(vend).filter(([k])=>!vus.has(cle(k))).sort((a,b)=>b[1].ca-a[1].ca);
+    if(autres.length){liste.appendChild(txt("p","muted","Autres noms de vendeur saisis à la caisse (sans accès) :"));
+      autres.forEach(([k,o])=>liste.appendChild(el("div","row",`<span style="font-size:14px;min-width:0">${esc(k)}</span><span class="num" style="font-size:14px">${fmt(o.ca)} <span class="muted">· ${o.n}</span></span>`)));}
   })();
   const f=el("form","row");f.style.flexWrap="wrap";
   const nomI=el("input");nomI.id="adm-nom";nomI.required=true;nomI.autocomplete="off";nomI.placeholder="Prénom Nom";
