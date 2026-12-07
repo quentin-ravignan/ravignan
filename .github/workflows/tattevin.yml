@@ -1,0 +1,29 @@
+name: Prévenir Tattevin
+
+# À chaque mise à jour de l'app, prévient le dépôt de la démo Tattevin (marque blanche),
+# qui régénère aussitôt sa copie. Sans le secret TATTEVIN_TOKEN, rien n'est fait :
+# Tattevin se met alors à jour à sa prochaine vérification planifiée.
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  prevenir:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Déclencher la synchro de Tattevin
+        env:
+          JETON: ${{ secrets.TATTEVIN_TOKEN }}
+        run: |
+          if [ -z "$JETON" ]; then
+            echo "Secret TATTEVIN_TOKEN absent : synchro laissée au planificateur de Tattevin."
+            exit 0
+          fi
+          curl -fsS -X POST \
+            -H "Authorization: Bearer $JETON" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/quentin-ravignan/tattevin/dispatches \
+            -d '{"event_type":"source-maj","client_payload":{"sha":"${{ github.sha }}"}}'
+          echo "Tattevin prévenu (source ${{ github.sha }})."
