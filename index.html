@@ -539,6 +539,7 @@ input.invalide{border-color:var(--bad)!important;background:var(--bad-soft)!impo
 .tx-attente{border-left:4px solid var(--warn)}
 .attente-note{color:var(--warn);font-size:14px;font-weight:700}
 .badge.avoir{background:var(--bad-soft);color:var(--bad)}
+.avoir-tete{margin:0 0 4px}
 .tx-avoir-inclus{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--bad-soft);border:1px solid color-mix(in srgb,var(--bad) 30%,transparent)}
 .card.tx-annulee>.tx-line{text-decoration:line-through;opacity:.6}
 .tx-line{display:flex;gap:8px;font-size:12px;color:var(--muted);padding-top:4px;border-top:1px solid var(--line)}
@@ -1715,14 +1716,16 @@ function renderTxList(m,t){
 }
 function carteTx(x,t,inclus){
     const heure=x.date?new Date(x.date).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
-    let h=`<div class="row" style="align-items:flex-start">
+    // annulation affichée dans la vente d'origine : une seule ligne (date, auteur), sans répéter client, montant ni bouteilles
+    let h=inclus?`<p class="avoir-tete"><b>${x.partiel?"↩️ Annulation partielle":"↩️ Vente annulée"}</b> <span class="muted">le ${esc(heure)}${x.vendeurPrenom?" par "+esc(x.vendeurPrenom):""}</span></p>`:`<div class="row" style="align-items:flex-start">
       <div style="min-width:0"><p style="font-weight:700">${inclus?(x.partiel?"↩️ Annulation partielle":"↩️ Vente annulée"):esc(nomClient(x))}</p>
       ${!inclus&&clientOf(x).tel?`<p class="muted">📞 ${esc(clientOf(x).tel)}</p>`:""}
       ${!inclus&&clientOf(x).email?`<p class="muted" style="overflow-wrap:anywhere">✉️ ${esc(clientOf(x).email)}</p>`:""}
       <p class="muted">${esc(heure)}${x.vendeurPrenom?" · par "+esc(x.vendeurPrenom):""}</p></div>
       <div style="text-align:right"><p class="num" style="font-weight:800;color:var(--accent-ink);font-size:16px">${fmt(x.total)}</p>
       <span class="badge closed">${esc(x.paiement)}</span>${x.remise?` <span class="badge famille">${esc(x.remise.type)} -${x.remise.taux} %</span>`:""}${x.type==="avoir"?(inclus?"":' <span class="badge avoir">Remboursé - avoir</span>'):enAttente(x)?' <span class="badge attente">En attente de paiement</span>':x.annuleePar?' <span class="badge avoir">Annulée</span>':x.avoirs&&x.avoirs.length?' <span class="badge avoir">Annulée en partie</span>':""}</div></div>`;
-    (x.lignes||[]).forEach(l=>{h+=`<div class="tx-line num"><span>${esc(l.nom)} ${esc(l.format)}</span><span>${l.qte} × ${fmt(l.prix)}</span><b>${fmt(l.qte*l.prix)}</b></div>`;});
+    // annulation partielle : seules les bouteilles reprises
+    (inclus&&!x.partiel?[]:x.lignes||[]).forEach(l=>{h+=inclus?`<div class="tx-line num"><span>${esc(l.nom)} ${esc(l.format)}</span><span>${-l.qte} repris${-l.qte>1?"es":"e"}</span><b>${fmt(l.qte*l.prix)}</b></div>`:`<div class="tx-line num"><span>${esc(l.nom)} ${esc(l.format)}</span><span>${l.qte} × ${fmt(l.prix)}</span><b>${fmt(l.qte*l.prix)}</b></div>`;});
     const c=el("div",inclus?"tx-avoir-inclus":"card"+(x.annuleePar?" tx-annulee":""),h);
     if(x.horsStock&&!inclus)c.appendChild(txt("p","envoi-etat ok","📦 À livrer, hors stock de l'événement"));
     {const cl_=(x.lignes||[]).filter(l=>l.commande);if(cl_.length){const p=txt("p","envoi-etat "+(x.livree?"ok":"ko"),(x.livree?"✅ Commande livrée : ":"📦 Commande à livrer : ")+cl_.map(l=>l.qte+" × "+l.nom+" "+(l.format||"")).join(", "));c.appendChild(p);
@@ -1752,8 +1755,8 @@ function carteTx(x,t,inclus){
       const fb=el("button","link",x.facture?"🧾 "+doc+" "+esc(x.facture):"🧾 "+doc);fb.onclick=()=>ouvrirFacture(x.id);act.appendChild(fb);
       const env=x.facture_envois||[],der=env[env.length-1];
       const rl=el("button","link",env.length?"🔁 Renvoyer":"📧 Envoyer");rl.title=env.length?"Renvoyer la "+doc.toLowerCase()+" par email":"Envoyer la "+doc.toLowerCase()+" par email";
-      rl.onclick=()=>renvoyerFacture(x);act.appendChild(rl);
-      c.appendChild(txt("p","envoi-etat "+(env.length||x.facturePapier?"ok":"ko"),x.facturePapier&&!env.length?"📄 Facture papier à remettre au client":env.length
+      rl.onclick=()=>renvoyerFacture(x);if(!x.annuleePar)act.appendChild(rl);
+      if(!x.annuleePar)c.appendChild(txt("p","envoi-etat "+(env.length||x.facturePapier?"ok":"ko"),x.facturePapier&&!env.length?"📄 Facture papier à remettre au client":env.length
         ?`${der.canal==="sms"?"💬":"📧"} ${doc} envoyé${x.type==="avoir"?"":"e"} le ${new Date(der.date).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}${der.a?" à "+der.a:""}${env.length>1?` (${env.length} envois)`:""}`
         :`⚠️ ${doc} pas encore envoyé${x.type==="avoir"?"":"e"}${echecsEnvoi.has(x.id)?" : "+echecsEnvoi.get(x.id):x.facture_echec?` : échec ${x.facture_echec.canal==="sms"?"du SMS":"de l'email"} le ${new Date(x.facture_echec.date).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})} (${x.facture_echec.message||"erreur"})`:""}`));}
     if(canWrite&&x.type!=="avoir"&&!x.annuleePar&&!enAttente(x)){const an=el("button","btn-annuler",x.avoirs&&x.avoirs.length?"✕ Annuler d'autres bouteilles":"✕ Annuler la vente (avoir)");an.onclick=()=>confirmerAnnulation(x);act.appendChild(an);}
