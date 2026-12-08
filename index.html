@@ -646,6 +646,14 @@ const periode=v=>v.permanente?(v.dateDebut?"Depuis le "+frDate(v.dateDebut):"Év
 
 let db=null, downloads=null, canWrite=true;
 let ventes=[], txs=[], loaded={ventes:false,txs:false}, dbError=null;
+// Un vendeur ne voit que les événements où il est inscrit (et leurs ventes) ; un administrateur voit tout.
+// La base applique la même règle (supabase/maj-2026-12-08.sql) : ce filtre ne fait que l'écho côté écran.
+let ventesBrutes=[], txsBrutes=[];
+function appliquerVisibilite(){
+  ventes=ventesBrutes.filter(v=>isAdmin()||estVendeurDe(v));
+  const ids=new Set(ventes.map(v=>v.id));
+  txs=txsBrutes.filter(x=>isAdmin()||ids.has(x.venteId));
+}
 let page="home", venteId=null, tab="tx", confirmClose=false, busy=false;
 const blankNv=()=>({nom:"",lieu:"",dateDebut:today(),dateFin:today(),vendeur:store.get(VENDEUR_KEY),refs:[],extras:[]});
 // portable français (06/07) ou numéro international : ce qui peut recevoir un SMS
@@ -1318,6 +1326,8 @@ async function createVente(){
   if(!nv.nom.trim()||!nv.lieu.trim())return flash("Indiquez le nom et le lieu de l'événement.");
   const siteWeb=nv.editId==="site-web";
   if(!siteWeb&&!(nv.vendeurs||[]).length)return flash("Choisissez au moins un vendeur.");
+  // un vendeur ne voit que ses événements : il doit rester inscrit sur ceux qu'il crée ou modifie
+  if(!siteWeb&&!isAdmin()&&!(nv.vendeurs||[]).some(p=>normTxt(p)===normTxt(monPrenom)))return flash(`Ajoutez-vous (${monPrenom}) aux vendeurs : sinon cet événement ne vous serait plus accessible.`);
   if(!siteWeb&&!nv.refs.length&&!nv.extras.length)return flash("Ajoutez au moins un produit.");
   // en modification : un produit déjà vendu ne peut ni disparaître, ni descendre sous ce qui est déjà vendu
   if(nv.editId){const vid=nv.editId,anc=ventes.find(x=>x.id===vid);
@@ -1485,7 +1495,7 @@ async function importerCommandesSite(fichier,progres){
 // Une vente sans responsable (pré-créée depuis le planning) peut être préparée par tout membre, qui en devient responsable.
 const responsableDe=v=>String(v.vendeurPrincipal||(v.vendeurs||[])[0]||"").trim();
 // vendeur de la vente (liste des vendeurs choisis)
-const estVendeurDe=v=>!!monPrenom&&(v.vendeurs||[]).some(p=>normTxt(p)===normTxt(monPrenom));
+const estVendeurDe=v=>!!monPrenom&&[...(v.vendeurs||[]),v.vendeurPrincipal].some(p=>p&&normTxt(p)===normTxt(monPrenom));
 // la vente permanente du Domaine est gérée par tous ses vendeurs ; les autres, par le vendeur responsable (et les administrateurs)
 const peutGerer=v=>canWrite&&(isAdmin()||!responsableDe(v)||normTxt(responsableDe(v))===normTxt(monPrenom)||(v.permanente&&v.id!=="site-web"&&estVendeurDe(v)));
 function renderVente(m){
@@ -4580,11 +4590,11 @@ function demarrerDonnees(){
     if(page==="chambres")refreshChambres();
   },onErr);
   db.collection("ventes").onSnapshot(s=>{
-    ventes=s.docs.map(x=>({id:x.id,...x.data()}));loaded.ventes=true;
+    ventesBrutes=s.docs.map(x=>({id:x.id,...x.data()}));appliquerVisibilite();loaded.ventes=true;
     if(LIVE_PAGES.includes(page))render();
   },onErr);
   db.collection("transactions").onSnapshot(s=>{
-    txs=s.docs.map(x=>({id:x.id,...x.data()}));
+    txsBrutes=s.docs.map(x=>({id:x.id,...x.data()}));appliquerVisibilite();
     if(!loaded.txs)traiterRetourSumUp().then(fait=>{if(!fait)reprendreFacture();});
     loaded.txs=true;
     if(LIVE_PAGES.includes(page))render();
@@ -4593,7 +4603,7 @@ function demarrerDonnees(){
   render();
 }
 async function verifierSession(session){
-  if(!session){myEmail="";monPrenom="";isOwner=false;estMembre=false;accesPrive=false;authState="login";majPied();render();return;}
+  if(!session){myEmail="";monPrenom="";isOwner=false;estMembre=false;accesPrive=false;authState="login";appliquerVisibilite();majPied();render();return;}
   myEmail=(session.user.email||"").toLowerCase();
   monPrenom=String(session.user.user_metadata?.full_name||session.user.user_metadata?.name||"").trim().split(/\s+/)[0]||"";
   const {data,error}=await sb.from("membres").select("role,nom").eq("email",myEmail).maybeSingle();
@@ -4608,7 +4618,7 @@ async function verifierSession(session){
     if(!nv.nom&&!nv.refs.length){nv.vendeur=monPrenom;delete nv.vendeurs;}
     if(!sv.lignes.length)sv.vendeur=monPrenom;
   }
-  isOwner=!!data&&data.role==="admin";estMembre=!!data;
+  isOwner=!!data&&data.role==="admin";estMembre=!!data;appliquerVisibilite();
   if(estMembre)chargerPhotos();
   accesPrive=estMembre&&(await sb.rpc("acces_prive")).data===true;
   if(isOwner||accesPrive)db.recharger("famille");
