@@ -320,6 +320,10 @@ details.mill-d p{margin:6px 0 0;line-height:1.5}
 .stock-ligne input{border:1px solid var(--line);border-radius:8px;padding:7px 8px;font:inherit;background:var(--surface);color:var(--fg);min-width:0}
 .stock-nom{display:flex;flex-direction:column;min-width:0;font-size:14px}.stock-nom small{font-size:11px}
 .stock-actions .btn{white-space:nowrap}
+.stock-recherche{margin-bottom:10px}.stock-recherche input{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:inherit;background:var(--surface);color:var(--fg)}
+.stock-item{padding:6px 0;border-bottom:1px solid var(--line)}.stock-item:last-of-type{border-bottom:none}
+.stock-modif{padding:10px;border-radius:10px;background:var(--sunk);display:flex;flex-direction:column;gap:6px}
+.stock-modif .field{margin:0}.stock-modif input{box-sizing:border-box;width:100%}
 @media (max-width:520px){.cat-ligne{grid-template-columns:1fr}.stock-tete,.stock-ligne{grid-template-columns:1fr 74px 70px 28px}}
 .btn-annuler{background:var(--bad-soft);color:var(--bad);border:1px solid var(--bad);border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .btn-annuler:hover{background:var(--bad);color:#fff}
@@ -535,6 +539,8 @@ input.invalide{border-color:var(--bad)!important;background:var(--bad-soft)!impo
 .tx-attente{border-left:4px solid var(--warn)}
 .attente-note{color:var(--warn);font-size:14px;font-weight:700}
 .badge.avoir{background:var(--bad-soft);color:var(--bad)}
+.tx-avoir-inclus{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--bad-soft);border:1px solid color-mix(in srgb,var(--bad) 30%,transparent)}
+.card.tx-annulee>.tx-line{text-decoration:line-through;opacity:.6}
 .tx-line{display:flex;gap:8px;font-size:12px;color:var(--muted);padding-top:4px;border-top:1px solid var(--line)}
 .tx-line span:first-child{flex:1;min-width:0}
 .tx-line b{color:var(--fg);font-weight:600}
@@ -705,8 +711,9 @@ const nomClient=x=>{const c=clientOf(x);if(c.pro)return c.raisonSociale||c.preno
 const enAttente=x=>x.statut==="attente";
 const montant=x=>enAttente(x)?0:(x.total||0);
 const txsOf=vid=>txs.filter(t=>t.venteId===vid&&t.statut!=="abandonnee").sort((a,b)=>(a.date||"").localeCompare(b.date||""));
-// les livraisons en main propre (hors stock de la vente) ne sortent pas du stock
-const venduDe=(vid,refId)=>txsOf(vid).filter(t=>!t.horsStock).reduce((s,t)=>s+(t.lignes||[]).filter(l=>l.refId===refId&&!l.commande).reduce((a,l)=>a+(l.qte||0),0),0);
+// les ventes « à livrer » (hors stock de la vente) ne sortent pas du stock
+const horsStockDe=t=>!!t.horsStock||(t.type==="avoir"&&!!txs.find(o=>o.id===t.annule)?.horsStock);
+const venduDe=(vid,refId)=>txsOf(vid).filter(t=>!horsStockDe(t)).reduce((s,t)=>s+(t.lignes||[]).filter(l=>l.refId===refId&&!l.commande).reduce((a,l)=>a+(l.qte||0),0),0);
 
 function flash(text,kind="err"){
   const f=qs("#flash");f.innerHTML="";
@@ -1668,7 +1675,7 @@ async function annulerTransaction(x,rendus){
     const lignes=rendus.map(o=>({...o.l,idx:o.i,qte:-o.qte}));
     // la transaction est entièrement annulée quand plus aucune bouteille ne reste vendue
     const total=(x.lignes||[]).reduce((s,l,i)=>s+l.qte-dejaRepris(x,i),0)===rendus.reduce((s,o)=>s+o.qte,0);
-    const av={venteId:x.venteId,client:x.client,type:"avoir",annule:x.id,factureOrigine:numOrig||null,partiel:!total,...(x.remise?{remise:x.remise}:{}),
+    const av={venteId:x.venteId,client:x.client,type:"avoir",annule:x.id,...(x.horsStock?{horsStock:true}:{}),factureOrigine:numOrig||null,partiel:!total,...(x.remise?{remise:x.remise}:{}),
       lignes,paiement:x.paiement,total:lignes.reduce((s,l)=>s+l.qte*l.prix,0),
       vendeurPrenom:monPrenom||myEmail,date:new Date().toISOString()};
     await db.collection("transactions").doc(id).set(av);
@@ -1702,21 +1709,25 @@ async function cloturer(vid){
 
 function renderTxList(m,t){
   if(!t.length){m.appendChild(el("div","empty","Aucune vente pour l'instant."));return;}
-  [...t].reverse().forEach(x=>{
+  // une annulation (avoir) s'affiche dans la carte de la vente qu'elle annule, pas comme une vente de plus
+  const ids=new Set(t.map(x=>x.id));
+  [...t].reverse().filter(x=>!(x.type==="avoir"&&ids.has(x.annule))).forEach(x=>m.appendChild(carteTx(x,t)));
+}
+function carteTx(x,t,inclus){
     const heure=x.date?new Date(x.date).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
     let h=`<div class="row" style="align-items:flex-start">
-      <div style="min-width:0"><p style="font-weight:700">${esc(nomClient(x))}</p>
-      ${clientOf(x).tel?`<p class="muted">📞 ${esc(clientOf(x).tel)}</p>`:""}
-      ${clientOf(x).email?`<p class="muted" style="overflow-wrap:anywhere">✉️ ${esc(clientOf(x).email)}</p>`:""}
+      <div style="min-width:0"><p style="font-weight:700">${inclus?(x.partiel?"↩️ Annulation partielle":"↩️ Vente annulée"):esc(nomClient(x))}</p>
+      ${!inclus&&clientOf(x).tel?`<p class="muted">📞 ${esc(clientOf(x).tel)}</p>`:""}
+      ${!inclus&&clientOf(x).email?`<p class="muted" style="overflow-wrap:anywhere">✉️ ${esc(clientOf(x).email)}</p>`:""}
       <p class="muted">${esc(heure)}${x.vendeurPrenom?" · par "+esc(x.vendeurPrenom):""}</p></div>
       <div style="text-align:right"><p class="num" style="font-weight:800;color:var(--accent-ink);font-size:16px">${fmt(x.total)}</p>
-      <span class="badge closed">${esc(x.paiement)}</span>${x.remise?` <span class="badge famille">${esc(x.remise.type)} -${x.remise.taux} %</span>`:""}${x.type==="avoir"?' <span class="badge avoir">Remboursé - avoir</span>':enAttente(x)?' <span class="badge attente">En attente de paiement</span>':x.annuleePar?' <span class="badge avoir">Annulée</span>':x.avoirs&&x.avoirs.length?' <span class="badge avoir">Annulée en partie</span>':""}</div></div>`;
+      <span class="badge closed">${esc(x.paiement)}</span>${x.remise?` <span class="badge famille">${esc(x.remise.type)} -${x.remise.taux} %</span>`:""}${x.type==="avoir"?(inclus?"":' <span class="badge avoir">Remboursé - avoir</span>'):enAttente(x)?' <span class="badge attente">En attente de paiement</span>':x.annuleePar?' <span class="badge avoir">Annulée</span>':x.avoirs&&x.avoirs.length?' <span class="badge avoir">Annulée en partie</span>':""}</div></div>`;
     (x.lignes||[]).forEach(l=>{h+=`<div class="tx-line num"><span>${esc(l.nom)} ${esc(l.format)}</span><span>${l.qte} × ${fmt(l.prix)}</span><b>${fmt(l.qte*l.prix)}</b></div>`;});
-    const c=el("div","card",h);
-    if(x.horsStock)c.appendChild(txt("p","envoi-etat ok","📦 Livraison en main propre, hors stock de l'événement"));
+    const c=el("div",inclus?"tx-avoir-inclus":"card"+(x.annuleePar?" tx-annulee":""),h);
+    if(x.horsStock&&!inclus)c.appendChild(txt("p","envoi-etat ok","📦 À livrer, hors stock de l'événement"));
     {const cl_=(x.lignes||[]).filter(l=>l.commande);if(cl_.length){const p=txt("p","envoi-etat "+(x.livree?"ok":"ko"),(x.livree?"✅ Commande livrée : ":"📦 Commande à livrer : ")+cl_.map(l=>l.qte+" × "+l.nom+" "+(l.format||"")).join(", "));c.appendChild(p);
       if(!x.livree&&canWrite){const bl=el("button","link","✅ Livrée");bl.onclick=async()=>{try{await majTransaction(x.id,{livree:new Date().toISOString()});x.livree=true;render();}catch(e){flash(dbMessage(e));}};p.appendChild(document.createTextNode(" "));p.appendChild(bl);}}}
-    if(x.anonyme)c.appendChild(txt("p","muted","👤 Client anonyme (sans coordonnées)"));
+    if(x.anonyme&&!inclus)c.appendChild(txt("p","muted","👤 Client anonyme (sans coordonnées)"));
     const doc=x.type==="avoir"?"Avoir":"Facture";
     if(x.type==="avoir"&&x.paiement==="CB"){const rs=x.remboursementSumUp;
       if(rs?.statut==="ok")c.appendChild(txt("p","envoi-etat ok",`💳 Remboursé via SumUp le ${new Date(rs.date).toLocaleDateString("fr-FR")} (${fmt(rs.montant)})`));
@@ -1728,7 +1739,7 @@ function renderTxList(m,t){
         n.onclick=async()=>{if(!await confirmer({titre:"Rien à rembourser ?",texte:"<p>À choisir seulement si SumUp n'a <b>jamais encaissé</b> ce paiement (il n'apparaît pas dans les ventes SumUp).</p>",bouton:"Oui, rien à rembourser"}))return;
           try{await majTransaction(x.id,{remboursementSumUp:{statut:"sans_objet",date:new Date().toISOString(),par:monPrenom||myEmail}});render();}catch(e){flash(dbMessage(e));}};
         p.appendChild(document.createTextNode(" · "));p.appendChild(n);c.appendChild(p);}}
-    if(x.type==="avoir"&&x.annule){const o=txs.find(t=>t.id===x.annule);c.appendChild(txt("p","muted",(x.partiel?"Annule en partie la vente":"Annule la vente")+(o&&o.facture?" "+o.facture:"")+"."));}
+    if(x.type==="avoir"&&x.annule&&!inclus){const o=txs.find(t=>t.id===x.annule);c.appendChild(txt("p","muted",(x.partiel?"Annule en partie la vente":"Annule la vente")+(o&&o.facture?" "+o.facture:"")+"."));}
     const act=el("div","row");act.style.cssText="justify-content:flex-start;gap:14px";
     if(enAttente(x)){c.classList.add("tx-attente");
       const ok=el("button","link","✅ Paiement reçu");ok.onclick=()=>reglerPaiement(x,"payee");act.appendChild(ok);
@@ -1747,8 +1758,8 @@ function renderTxList(m,t){
         :`⚠️ ${doc} pas encore envoyé${x.type==="avoir"?"":"e"}${echecsEnvoi.has(x.id)?" : "+echecsEnvoi.get(x.id):x.facture_echec?` : échec ${x.facture_echec.canal==="sms"?"du SMS":"de l'email"} le ${new Date(x.facture_echec.date).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})} (${x.facture_echec.message||"erreur"})`:""}`));}
     if(canWrite&&x.type!=="avoir"&&!x.annuleePar&&!enAttente(x)){const an=el("button","btn-annuler",x.avoirs&&x.avoirs.length?"✕ Annuler d'autres bouteilles":"✕ Annuler la vente (avoir)");an.onclick=()=>confirmerAnnulation(x);act.appendChild(an);}
     if(act.children.length)c.appendChild(act);
-    m.appendChild(c);
-  });
+    if(!inclus)(x.avoirs||[]).map(id=>t.find(a=>a.id===id)).filter(Boolean).forEach(a=>c.appendChild(carteTx(a,t,true)));
+    return c;
 }
 
 async function virementRecu(x){
@@ -1779,9 +1790,12 @@ async function reassortir(v,refId,qte,provenance=""){
 // journal des mouvements de stock : produits ajoutés, réassorts et corrections, du plus récent au plus ancien
 function renderJournalStock(m,v){
   const ev=[];
-  v.refs.forEach(r=>{const p=r.nom+" "+(r.format||"");
-    if(r.ajout||r.provenance)ev.push({date:r.ajout?.date||v.createdAt,par:r.ajout?.par||"",ico:"🆕",txt:`${p} ajouté à l'événement${r.provenance?" · "+r.provenance:""}`,val:r.stock_initial!=null?"+"+r.stock_initial:""});
-    (r.reassorts||[]).forEach(x=>ev.push({date:x.date,par:x.par,ico:"📦",txt:`Réassort ${p}${x.provenance?" · "+x.provenance:""}`,val:"+"+x.qte}));
+  [...v.refs,...(v.refsSupprimees||[])].forEach(r=>{const p=r.nom+" "+(r.format||"");
+    if(r.suppression)ev.push({date:r.suppression.date,par:r.suppression.par,ico:"🗑️",txt:`${p} supprimé de l'événement`,val:""});
+    (r.retraits||[]).forEach(x=>ev.push({date:x.date,par:x.par,ico:"➖",txt:`Enlevé du stock ${p}${x.motif?" · "+x.motif:""}`,val:"-"+x.qte}));
+    (r.provenances||[]).forEach(x=>ev.push({date:x.date,par:x.par,ico:"🏷️",txt:`Provenance ${p} : ${x.apres||"effacée"}`,val:""}));
+    if(r.ajout||r.provenance)ev.push({date:r.ajout?.date||v.createdAt,par:r.ajout?.par||"",ico:"🆕",txt:`${p} ajouté à l'événement${(r.provenances?.[0]?r.provenances[0].avant:r.provenance)?" · "+(r.provenances?.[0]?r.provenances[0].avant:r.provenance):""}`,val:r.stock_initial!=null?"+"+r.stock_initial:""});
+    (r.reassorts||[]).forEach(x=>ev.push({date:x.date,par:x.par,ico:"📦",txt:`Ajouté au stock ${p}${x.provenance?" · "+x.provenance:""}${x.motif?" · "+x.motif:""}`,val:"+"+x.qte}));
     (r.corrections||[]).forEach(x=>ev.push({date:x.date,par:x.par,ico:"✏️",txt:`Stock modifié ${p}`,val:`${x.avant||"sans limite"} → ${x.apres}`}));
     (r.degustations||[]).forEach(x=>ev.push({date:x.date,par:x.par,ico:"🥃",txt:`Dégustation ${p}`,val:"-"+x.qte}));});
   if(!ev.length)return;
@@ -1801,22 +1815,46 @@ async function sortieDegustation(v,refId,qte){
   catch(e){flash(dbMessage(e));}
   finally{busy=false;render();}
 }
-async function corrigerStock(v,refId,restant){
-  if(!(restant>=0)||busy)return flash("Indiquez le nombre restant.");
-  const r0=v.refs.find(r=>r.id===refId);if(!r0)return;
-  const stock=venduDe(v.id,refId)+degusteDe(r0)+restant;
-  // un stock à 0 voudrait dire « sans limite »
-  if(stock<=0)return flash("Rien n'a été vendu : un stock à 0 rendrait ce produit sans limite. Retirez plutôt le produit, ou indiquez au moins 1.");
+// Modifier un produit du stock : bouteilles ajoutées (réassort), enlevées, et provenance ; tout est noté au journal
+async function modifierStock(v,refId,{ajout=0,retrait=0,provenance="",motif="",reste=0}){
+  if(busy)return;const r0=v.refs.find(r=>r.id===refId);if(!r0)return;
+  const prov=String(provenance||"").trim(),mot=String(motif||"").trim(),avantProv=String(r0.provenance||"").trim();
+  const changeProv=prov!==avantProv;
+  if(!ajout&&!retrait&&!changeProv)return flash("Rien à enregistrer : indiquez des bouteilles à ajouter ou à enlever, ou une provenance.");
+  if(retrait&&!r0.stock)return flash("Stock sans limite : rien à enlever.");
+  if(retrait>Math.max(0,reste)+ajout)return flash(`Impossible d'enlever ${retrait} bouteille${retrait>1?"s":""} : il n'en reste que ${Math.max(0,reste)+ajout}.`);
+  const stock=(r0.stock||0)+ajout-retrait;
+  if(r0.stock&&stock<=0&&!venduDe(v.id,refId)&&!degusteDe(r0))return flash("Le stock tomberait à 0 (ce qui veut dire « sans limite ») : supprimez plutôt le produit.");
+  const qui=monPrenom||store.get(VENDEUR_KEY)||"",date=new Date().toISOString();
   busy=true;
   try{
-    const refs=v.refs.map(r=>r.id!==refId?r:{...r,stock,corrections:[...(r.corrections||[]),{avant:r.stock||0,apres:stock,date:new Date().toISOString(),par:monPrenom||store.get(VENDEUR_KEY)||""}]});
-    await db.collection("ventes").doc(v.id).update({refs});v.refs=refs;flash(`Stock corrigé : ${restant} restant${restant>1?"s":""}.`,"ok");
+    const refs=v.refs.map(r=>r.id!==refId?r:{...r,stock,
+      ...(changeProv?{provenance:prov,provenances:[...(r.provenances||[]),{avant:avantProv,apres:prov,date,par:qui}]}:{}),
+      ...(ajout?{reassorts:[...(r.reassorts||[]),{qte:ajout,date,par:qui,...(prov?{provenance:prov}:{}),...(mot&&!retrait?{motif:mot}:{})}]}:{}),
+      ...(retrait?{retraits:[...(r.retraits||[]),{qte:retrait,date,par:qui,...(mot?{motif:mot}:{})}]}:{})});
+    await db.collection("ventes").doc(v.id).update({refs});v.refs=refs;
+    flash([ajout&&`+${ajout} ajoutée${ajout>1?"s":""}`,retrait&&`-${retrait} enlevée${retrait>1?"s":""}`,changeProv&&(prov?"provenance : "+prov:"provenance effacée")].filter(Boolean).join(", ")+".","ok");
   }catch(e){flash(dbMessage(e));}
   finally{busy=false;render();}
 }
+// Supprimer un produit de l'événement : gardé dans « refsSupprimees » pour que le journal du stock en garde la trace
+async function supprimerProduit(v,r,vendu){
+  if(vendu)return flash(`${r.nom} (${r.format}) a déjà été vendu (${vendu}) : il ne peut pas être supprimé de l'événement.`);
+  if(!await confirmer({titre:`Supprimer ${esc(r.nom)} ${esc(r.format)} ?`,texte:"<p class='muted'>Le produit disparaît du stock de cet événement. La suppression reste visible dans le journal du stock.</p>",bouton:"Supprimer",danger:true}))return;
+  const refs=v.refs.filter(z=>z.id!==r.id);
+  const refsSupprimees=[...(v.refsSupprimees||[]),{...r,suppression:{date:new Date().toISOString(),par:monPrenom||store.get(VENDEUR_KEY)||""}}];
+  try{await db.collection("ventes").doc(v.id).update({refs,refsSupprimees});v.refs=refs;v.refsSupprimees=refsSupprimees;flash("Produit supprimé.","ok");render();}catch(e){flash(dbMessage(e));}
+}
+let stockQ="";
 function renderStock(m,v){
   const c=el("div","card");
+  // recherche dans le stock (nom, format, provenance) : filtre sans recharger la page
+  if(v.refs.length>1){const rz=el("div","stock-recherche");const ri=el("input");ri.type="search";ri.placeholder="🔍 Rechercher un produit, un millésime, une provenance…";
+    ri.setAttribute("aria-label","Rechercher dans le stock");ri.value=stockQ;rz.appendChild(ri);const vide=txt("p","muted","Aucun produit ne correspond.");vide.hidden=true;rz.appendChild(vide);c.appendChild(rz);
+    const filtrer=()=>{stockQ=ri.value;const q=normTxt(stockQ);let n=0;c.querySelectorAll(".stock-item").forEach(b=>{const ok=!q||q.split(" ").every(w=>b.dataset.q.includes(w));b.hidden=!ok;if(ok)n++;});vide.hidden=n>0;};
+    ri.oninput=filtrer;setTimeout(filtrer,0);}
   v.refs.forEach(r=>{
+    const bloc=el("div","stock-item");bloc.dataset.q=normTxt([r.nom,r.format,r.provenance].join(" "));c.appendChild(bloc);
     const vendu=venduDe(v.id,r.id),deg=degusteDe(r);const illimite=!r.stock;
     const reste=(r.stock||0)-vendu-deg;const pct=illimite?1:Math.max(0,reste/r.stock);
     const col=illimite?"var(--muted)":reste<=0?"var(--bad)":reste<=2?"var(--warn)":"var(--ok)";
@@ -1824,8 +1862,8 @@ function renderStock(m,v){
     const ligneStock=el("div","stack",`<div class="row" style="font-size:14px"><span style="font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.nom)} ${esc(r.format)}</span>
       <span class="num" style="font-weight:700;white-space:nowrap;color:${col}">${esc(etat)}</span></div>
       ${illimite?"":`<div class="bar"><i style="width:${pct*100}%;background:${col}"></i></div>`}
-      <p class="muted num">${fmt(r.prix)} / unité${r.provenance?" · "+esc(r.provenance):""}${illimite?"":" · "+vendu+" vendu"+(vendu>1?"s":"")}${(r.reassorts||[]).length?" · réassort +"+r.reassorts.reduce((s,x)=>s+x.qte,0):""}${deg?" · "+deg+" en dégustation":""}${(r.corrections||[]).length?" · corrigé le "+new Date(r.corrections.at(-1).date).toLocaleDateString("fr-FR"):""}</p>`);
-    c.appendChild(ligneStock);
+      <p class="muted num">${fmt(r.prix)} / unité${r.provenance?" · en provenance de "+esc(r.provenance):""}${illimite?"":" · "+vendu+" vendu"+(vendu>1?"s":"")}${(r.reassorts||[]).length?" · ajouté +"+r.reassorts.reduce((s,x)=>s+x.qte,0):""}${(r.retraits||[]).length?" · enlevé -"+r.retraits.reduce((s,x)=>s+x.qte,0):""}${deg?" · "+deg+" en dégustation":""}${(r.corrections||[]).length?" · corrigé le "+new Date(r.corrections.at(-1).date).toLocaleDateString("fr-FR"):""}</p>`);
+    bloc.appendChild(ligneStock);
     if((r.degustations||[]).length&&!v.cloturee&&canWrite){const dl=el("div","degu-liste");
       r.degustations.forEach((dg,k)=>{const ch=el("span","chip",`🥃 ${dg.qte} · ${dg.date?new Date(dg.date).toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit"}):""}${dg.par?" · "+esc(dg.par):""}`);
         const xb=el("button","chip-x","×");xb.type="button";xb.setAttribute("aria-label","Annuler cette sortie de dégustation");
@@ -1833,19 +1871,10 @@ function renderStock(m,v){
           const refs=v.refs.map(z=>z.id!==r.id?z:{...z,degustations:(z.degustations||[]).filter((_,i)=>i!==k)});
           try{await db.collection("ventes").doc(v.id).update({refs});v.refs=refs;flash("Dégustation annulée.","ok");render();}catch(e){flash(dbMessage(e));}};
         ch.appendChild(xb);dl.appendChild(ch);});
-      c.appendChild(dl);}
-    if(!v.cloturee&&canWrite){const f=el("form","row stock-actions");f.style.cssText="justify-content:flex-start;gap:6px;flex-wrap:wrap";
-      const q=el("input");q.type="number";q.min="1";q.inputMode="numeric";q.placeholder="Qté";q.setAttribute("aria-label","Quantité à réassortir");q.style.cssText="width:80px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit;background:var(--surface);color:var(--fg)";
-      const pv=el("input");pv.setAttribute("list","prov-"+r.id);pv.placeholder="Provenance";pv.autocomplete="off";pv.setAttribute("aria-label","Provenance du réassort");pv.style.cssText="width:150px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit;background:var(--surface);color:var(--fg)";
-      const pl=el("datalist");pl.id="prov-"+r.id;pl.innerHTML=provenancesConnues().map(p=>`<option value="${esc(p)}">`).join("");
-      const b=el("button","btn ghost sm","+ Réassort");b.type="submit";f.appendChild(q);f.appendChild(pv);f.appendChild(pl);f.appendChild(b);
-      f.onsubmit=e=>{e.preventDefault();reassortir(v,r.id,parseInt(q.value)||0,pv.value);};
-      const mod=el("button","btn ghost sm","✏️ Modifier");mod.type="button";f.appendChild(mod);
+      bloc.appendChild(dl);}
+    if(!v.cloturee&&canWrite){const f=el("div","row stock-actions");f.style.cssText="justify-content:flex-start;gap:6px;flex-wrap:wrap";
+      const mod=el("button","btn ghost sm","✏️ Modifier");mod.type="button";mod.setAttribute("aria-expanded","false");f.appendChild(mod);
       const dg=el("button","btn ghost sm","🥃 Dégustation");dg.type="button";f.appendChild(dg);
-      if(peutGerer(v)){const rt=el("button","btn ghost sm","🗑️ Retirer");rt.type="button";rt.style.color="var(--bad)";
-        rt.onclick=async()=>{if(vendu)return flash(`${r.nom} (${r.format}) a déjà été vendu (${vendu}) : il ne peut pas être retiré de l'événement.`);
-          if(!await confirmer({titre:`Retirer ${esc(r.nom)} ${esc(r.format)} ?`,texte:"<p class='muted'>Le produit disparaît du stock de cet événement.</p>",bouton:"Retirer",danger:true}))return;
-          const refs=v.refs.filter(z=>z.id!==r.id);try{await db.collection("ventes").doc(v.id).update({refs});v.refs=refs;flash("Produit retiré.","ok");render();}catch(e){flash(dbMessage(e));}};f.appendChild(rt);}
       const fd=el("form","row stock-corr");fd.hidden=true;
       const qd=el("input");qd.type="number";qd.min="1";qd.inputMode="numeric";qd.placeholder="Bouteilles";qd.setAttribute("aria-label","Bouteilles ouvertes pour la dégustation : "+r.nom+" "+r.format);
       fd.appendChild(txt("label","","Ouvertes pour la dégustation"));fd.appendChild(qd);
@@ -1853,19 +1882,27 @@ function renderStock(m,v){
       const and=el("button","btn ghost sm","Annuler");and.type="button";and.onclick=()=>{fd.hidden=true;};fd.appendChild(and);
       fd.onsubmit=e=>{e.preventDefault();sortieDegustation(v,r.id,parseInt(qd.value)||0);};
       dg.onclick=()=>{fd.hidden=!fd.hidden;if(!fd.hidden)qd.focus();};
-      const fc=el("form","row stock-corr");fc.hidden=true;
-      const qc=el("input");qc.type="number";qc.min="0";qc.inputMode="numeric";qc.value=illimite?"":String(Math.max(0,reste));qc.placeholder="Restant";
-      qc.setAttribute("aria-label","Nombre restant réellement : "+r.nom+" "+r.format);
-      const apercu=el("span","muted num");
-      const maj=()=>{const n=parseInt(qc.value);apercu.textContent=n>=0?`stock emporté : ${vendu+n} (${vendu} vendu${vendu>1?"s":""} + ${n})`:"";};
-      qc.oninput=maj;maj();
-      fc.appendChild(txt("label","","Restant réel"));fc.appendChild(qc);
-      const ok=el("button","btn go sm","Enregistrer");ok.type="submit";fc.appendChild(ok);
-      const an=el("button","btn ghost sm","Annuler");an.type="button";an.onclick=()=>{fc.hidden=true;};fc.appendChild(an);
-      fc.appendChild(apercu);
-      fc.onsubmit=e=>{e.preventDefault();if(qc.value==="")return flash("Indiquez le nombre restant.");corrigerStock(v,r.id,parseInt(qc.value));};
-      mod.onclick=()=>{fc.hidden=!fc.hidden;if(!fc.hidden)qc.focus();};
-      ligneStock.appendChild(f);ligneStock.appendChild(fc);ligneStock.appendChild(fd);}
+      // Modifier : ajouter, enlever, provenance, ou supprimer le produit ; chaque changement va au journal du stock
+      const k=r.id.replace(/[^\w-]/g,"_");
+      const fm=el("form","stock-modif");fm.hidden=true;
+      fm.innerHTML=`<div class="grid2"><div class="field"><label for="sm-aj-${k}">➕ Ajouter (btl)</label><input id="sm-aj-${k}" type="number" min="0" inputmode="numeric" placeholder="0"></div>
+        <div class="field"><label for="sm-en-${k}">➖ Enlever (btl)</label><input id="sm-en-${k}" type="number" min="0" inputmode="numeric" placeholder="${illimite?"sans limite":"0"}"${illimite?" disabled":""}></div></div>
+        ${champProvenance("sm-pv-"+k,r.provenance,"En provenance de")}
+        <div class="field"><label for="sm-mo-${k}">Motif <small class="muted">(facultatif)</small></label><input id="sm-mo-${k}" placeholder="ex : casse, erreur de comptage, transfert"></div>
+        <p class="muted num sm-apercu"></p>`;
+      const v_=id=>fm.querySelector("#sm-"+id+"-"+k);
+      const apercu=()=>{const a=Math.max(0,parseInt(v_("aj").value)||0),e=Math.max(0,parseInt(v_("en").value)||0);
+        fm.querySelector(".sm-apercu").textContent=(a||e)?(illimite&&!a?"":`Restant : ${Math.max(0,reste)} → ${Math.max(0,reste)+a-e}`):"";};
+      v_("aj").oninput=apercu;v_("en").oninput=apercu;
+      const br=el("div","row");br.style.cssText="justify-content:flex-start;gap:6px;flex-wrap:wrap";
+      const ok=el("button","btn go sm","Enregistrer");ok.type="submit";br.appendChild(ok);
+      const an=el("button","btn ghost sm","Fermer");an.type="button";an.onclick=()=>{fm.hidden=true;mod.setAttribute("aria-expanded","false");};br.appendChild(an);
+      if(peutGerer(v)){const rt=el("button","btn ghost sm","🗑️ Supprimer le produit");rt.type="button";rt.style.cssText="color:var(--bad);margin-left:auto";
+        rt.onclick=()=>supprimerProduit(v,r,vendu);br.appendChild(rt);}
+      fm.appendChild(br);
+      fm.onsubmit=e=>{e.preventDefault();modifierStock(v,r.id,{ajout:Math.max(0,parseInt(v_("aj").value)||0),retrait:Math.max(0,parseInt(v_("en").value)||0),provenance:v_("pv").value,motif:v_("mo").value,reste});};
+      mod.onclick=()=>{fm.hidden=!fm.hidden;mod.setAttribute("aria-expanded",String(!fm.hidden));if(!fm.hidden)v_("aj").focus();};
+      ligneStock.appendChild(f);ligneStock.appendChild(fm);ligneStock.appendChild(fd);}
   });
   // ventes hors catalogue saisies en direct
   const libres={};txsOf(v.id).forEach(t=>(t.lignes||[]).filter(l=>l.libre).forEach(l=>{const k=l.nom+" "+l.format;libres[k]=(libres[k]||0)+l.qte;}));
@@ -1880,7 +1917,7 @@ function catalogueReassort(){
 }
 function formAjoutProduit(v){
   const z=el("div","ajout-produit");
-  const ouvrir=el("button","dashed","+ Ajouter un produit à l'événement (réassort)");z.appendChild(ouvrir);
+  const ouvrir=el("button","dashed","+ Ajouter un produit à l'événement");z.appendChild(ouvrir);
   const f=el("form","card soft");f.hidden=true;f.style.padding="12px";z.appendChild(f);
   const cat=catalogueReassort();
   const groupes=[...new Set(cat.map(p=>p.groupe))];
@@ -1938,8 +1975,8 @@ function renderSaisie(m){
     i.oninput=e=>{sv.vendeur=e.target.value;ch.querySelectorAll(".chip").forEach(x=>x.classList.remove("sel"));};cv.appendChild(i);};
   if(!monPrenom)dessinerVendeur();
   const cc=el("div","card");cc.id="carte-client";m.appendChild(cc);dessinerClientCaisse(cc);
-  // livraison en main propre : les bouteilles seront livrées plus tard, elles ne sortent pas du stock de la vente
-  const liv=el("label","check-papier livraison",`<input type="checkbox" id="sv-livraison"${sv.horsStock?" checked":""}> <span>📦 <b>Livraison en main propre</b> <small class="muted">Uniquement si les bouteilles sont livrées plus tard (elles ne sortent pas du stock de cet événement)</small></span>`);
+  // à livrer : les bouteilles seront livrées plus tard, elles ne sortent pas du stock de la vente
+  const liv=el("label","check-papier livraison",`<input type="checkbox" id="sv-livraison"${sv.horsStock?" checked":""}> <span>📦 <b>À livrer</b> <small class="muted">Uniquement si les bouteilles sont livrées plus tard (elles ne sortent pas du stock de cet événement)</small></span>`);
   liv.querySelector("input").onchange=e=>{sv.horsStock=e.target.checked;renderLignes();};m.appendChild(liv);
   saisieProdCard=el("div","card");saisieProdCard.id="carte-produits";m.appendChild(saisieProdCard);renderLignes();
   const cp=el("div","card",`<h2>Paiement</h2>`);cp.id="carte-paiement";const pm=el("div","pmts une-ligne");
@@ -2059,7 +2096,7 @@ function renderLignes(){
     const ligne=sv.lignes.find(l=>l.refId===ref.id&&!l.commande);
     const dispo=resteDispo(v,ref);const dansPanier=ligne?ligne.qte:0;
     const reste=dispo-dansPanier,rupture=!sv.horsStock&&dispo!==Infinity&&reste<=0;
-    const info=sv.horsStock?"livraison, hors stock":dispo===Infinity?"sans limite":rupture?(reste<0?"stock insuffisant":"plus de stock"):`${reste} restant${reste>1?"s":""}`;
+    const info=sv.horsStock?"à livrer, hors stock":dispo===Infinity?"sans limite":rupture?(reste<0?"stock insuffisant":"plus de stock"):`${reste} restant${reste>1?"s":""}`;
     const row=el("button","prod-row"+(ligne?" sel":""),`<span class="check">${ligne?ligne.qte:""}</span>
       <span style="flex:1;min-width:0"><span style="display:block;font-size:14px;font-weight:${ligne?700:500}">${esc(ref.nom)} <span class="muted">(${esc(ref.format)})</span></span>
       <span class="num" style="display:block;font-size:12px;color:${rupture?"var(--bad)":"var(--muted)"}">${fmt(ref.prix)} · ${info}</span></span>`);
@@ -2378,14 +2415,14 @@ async function facturePdf(x,v,cl,num){
     d.setFont("helvetica","bold");d.setFontSize(11);d.text(net(titre),105,y+1.5,{align:"center"});
     let yy=y+8;d.setFontSize(9);lignes.forEach(([t,gras])=>{d.setFont("helvetica",gras?"bold":"normal");d.text(net(t),105,yy,{align:"center"});yy+=5.5;});
     d.setFont("helvetica","normal");d.setFontSize(10);y+=h-6;};
-  const remis=x.horsStock?"Livraison en main propre à convenir.":`Remis en main propre le ${jour}.`;
+  const remis=x.horsStock?"À livrer : livraison à convenir.":`Remis en main propre le ${jour}.`;
   const MODES_TITRE={CB:"CARTE BANCAIRE","Espèces":"ESPÈCES","Chèque":"CHÈQUE","Virement":"VIREMENT"};
   if(avoir)encadre(x.partiel?"AVOIR PARTIEL":"AVOIR",[[`${x.partiel?"Avoir partiel sur":"Avoir annulant"} la facture ${x.factureOrigine||""}.`],
     [MODES[x.paiement]?`Remboursement par ${MODES[x.paiement]}.`:"Montant à déduire de votre règlement.",1]]);
   else if(x.paiement==="Virement"&&!x.virementRecu)// facture à régler : elle ne vaut facture acquittée qu'à réception du virement
     encadre("FACTURE À RÉGLER PAR VIREMENT",[["Cette facture n'a valeur de facture acquittée qu'à réception du virement sur le compte ci-dessous."],
       [`Montant : ${eur(tot)} · Référence à indiquer : ${num}`],["Titulaire : SCEA du Domaine de Ravignan · Crédit Agricole",1],[IBAN,1],
-      [x.horsStock?"Livraison en main propre à convenir.":`Marchandise remise en main propre le ${jour}.`]]);
+      [x.horsStock?"À livrer : livraison à convenir.":`Marchandise remise en main propre le ${jour}.`]]);
   else if(MODES[x.paiement]){const quand=x.paiement==="Virement"?new Date(x.virementRecu).toLocaleDateString("fr-FR"):jour;
     encadre("FACTURE ACQUITTÉE · "+MODES_TITRE[x.paiement],[[`Facture acquittée le ${quand} par ${MODES[x.paiement]}.`,1],[remis]]);}
   else encadre("FACTURE À RÉGLER",[["En votre aimable règlement."],[IBAN,1],[remis]]);
@@ -2480,9 +2517,9 @@ async function submitTx(){
   if(centrale&&v.association&&sv.client.optin&&!emailOk(sv.client.email))return erreurChamp("cl-email","Le client accepte nos informations : indiquez son email.");
   if(!gratuit&&!centrale&&!anonyme&&!/^[A-Za-z0-9][A-Za-z0-9 -]{2,9}$/.test(String(sv.client.cp||"").trim()))return erreurChamp("cl-cp","Indiquez le code postal du client.");
   if(!sv.lignes.length)return flash("Ajoutez au moins un produit.");
-  // jamais de stock négatif (sauf livraison en main propre, hors stock de la vente) ; contrôlé sur les ventes à jour
+  // jamais de stock négatif (sauf vente à livrer, hors stock de la vente) ; contrôlé sur les ventes à jour
   if(!sv.horsStock){for(const l of sv.lignes){if(l.libre||l.commande)continue;const ref=v.refs.find(r=>r.id===l.refId);if(!ref)continue;const dispo=resteDispo(v,ref);
-    if(dispo!==Infinity&&l.qte>dispo)return flash(`Stock insuffisant : ${ref.nom} (${ref.format}), ${Math.max(0,dispo)} disponible${Math.max(0,dispo)>1?"s":""}. Faites un réassort, ou cochez « Livraison en main propre ».`);}}
+    if(dispo!==Infinity&&l.qte>dispo)return flash(`Stock insuffisant : ${ref.nom} (${ref.format}), ${Math.max(0,dispo)} disponible${Math.max(0,dispo)>1?"s":""}. Faites un réassort, ou cochez « À livrer ».`);}}
   const id="t"+uid();
   const famille=remiseActive();
   const lignes=sv.lignes.map(l=>({refId:l.refId,nom:l.nom,format:l.format,qte:l.qte,prix:gratuit||l.offert?0:famille?prixLigne(l):l.prix,
