@@ -109,6 +109,28 @@ button.room:hover{border-color:var(--accent)}
 .p3-lab.hid{opacity:0}
 .p3-msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;text-align:center;color:#5a2f28;font-weight:700;font-size:14px}
 @media (max-width:600px){.plan3d{aspect-ratio:1/1}}
+/* jeu de skate */
+.skate{position:relative;border-radius:14px;overflow:hidden;background:#cfe3f2;aspect-ratio:16/10;max-height:80vh;touch-action:none;user-select:none;-webkit-user-select:none}
+.skate:fullscreen{border-radius:0;max-height:none;aspect-ratio:auto}
+.skate canvas{display:block;width:100%!important;height:100%!important}
+.sk-hud{position:absolute;inset:0;pointer-events:none;font-weight:800;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.55)}
+.sk-score{position:absolute;left:12px;top:10px;display:flex;flex-direction:column;line-height:1}.sk-score b{font-size:28px}.sk-score small{font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+.sk-info{position:absolute;right:12px;top:10px;display:flex;flex-direction:column;align-items:flex-end;gap:3px;font-size:15px}
+.sk-msg{position:absolute;left:50%;top:22%;transform:translate(-50%,-50%) scale(.9);max-width:90%;text-align:center;font-size:20px;background:rgba(90,47,40,.78);padding:8px 16px;border-radius:12px;opacity:0;transition:opacity .2s,transform .2s}
+.sk-msg.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.sk-outils{position:absolute;left:12px;bottom:12px;display:flex;gap:6px}
+.sk-outils button,.sk-touches button{border:1px solid rgba(255,255,255,.6);background:rgba(30,20,18,.45);color:#fff;font:inherit;font-weight:800;border-radius:12px;cursor:pointer}
+.sk-outils button{padding:6px 10px;font-size:13px}
+.sk-touches{position:absolute;inset:auto 10px 54px 10px;display:none;justify-content:space-between;align-items:flex-end;pointer-events:none}
+.sk-touches div{display:flex;gap:8px;pointer-events:auto}.sk-touches button{width:58px;height:58px;font-size:22px;touch-action:none}
+.sk-touches .sk-saut{width:76px;background:rgba(123,42,34,.75)}
+@media (pointer:coarse){.sk-touches{display:flex}}
+.sk-ecran{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(20,14,12,.45);padding:14px}
+.sk-ecran.on{display:flex}
+.sk-carte{background:var(--surface,#fff);color:var(--fg,#1e1513);border-radius:16px;padding:18px 20px;max-width:420px;max-height:100%;overflow:auto;box-shadow:0 8px 30px rgba(0,0,0,.3)}
+.sk-carte ul{margin:8px 0 12px;padding-left:18px;font-size:13px;line-height:1.5}.sk-carte p{margin:6px 0}
+.sk-titre{font-size:22px;font-weight:900;color:var(--accent-ink,#4a2520)}.sk-rec{font-weight:700}
+@media (max-width:600px){.skate{aspect-ratio:3/4}.sk-msg{font-size:16px}}
 .p3-reset{position:absolute;right:10px;bottom:10px;z-index:4;border:1px solid rgba(90,47,40,.25);background:rgba(255,255,255,.92);color:#5a2f28;font:inherit;font-size:12px;font-weight:800;padding:6px 12px;border-radius:999px;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.15)}
 table.planning{border-collapse:separate;border-spacing:2px;font-size:12px;min-width:640px}
 .planning th{font-weight:700;color:var(--muted);font-size:11px;text-align:center;padding:2px}
@@ -578,6 +600,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
     <button class="nav-item" data-nav="genealogie" hidden><span class="nav-ico" aria-hidden="true">🌳</span>Généalogie<span class="nav-cle" title="Réservé aux administrateurs" aria-label="réservé aux administrateurs">🔑</span></button>
     <button class="nav-item" data-nav="chambres" hidden><span class="nav-ico" aria-hidden="true">🏰</span>Plan du Château<span class="nav-cle" title="Réservé aux administrateurs" aria-label="réservé aux administrateurs">🔑</span></button>
     <button class="nav-item" data-nav="b2b" hidden><span class="nav-ico" aria-hidden="true">🤝</span>Commercial B2B<span class="nav-cle" title="Réservé aux administrateurs" aria-label="réservé aux administrateurs">🔑</span></button>
+    <button class="nav-item" data-nav="skate"><span class="nav-ico" aria-hidden="true">🛹</span>Skate au château</button>
     <button class="nav-item" data-nav="admin" hidden><span class="nav-ico" aria-hidden="true">📊</span>Administration<span class="nav-cle" title="Réservé aux administrateurs" aria-label="réservé aux administrateurs">🔑</span></button>
     <div class="side-foot"><span id="side-user" class="muted"></span><button class="link" id="btn-logout" hidden>Se déconnecter</button></div>
   </nav>
@@ -683,7 +706,7 @@ const LIVE_PAGES=["home","vente","admin"];
 // pages des administrateurs (cachées aux autres) ; tout le reste est ouvert aux membres connectés par email
 const PAGES_PRIVEES=["chambres","genealogie","admin","b2b"];
 let accesPrive=false;
-const TOP_PAGES=["tdb","b2b","home","chambres","admin","aide","degustation","region","benchmark","genealogie","clients"];
+const TOP_PAGES=["tdb","b2b","home","chambres","skate","admin","aide","degustation","region","benchmark","genealogie","clients"];
 let chambres=[], chFilter="all", chQuery="";
 
 /* ---------- menu ---------- */
@@ -754,11 +777,11 @@ function dessinerPage(){
     else if(page==="new-vente"&&nv.editId){const id=nv.editId;nv=blankNv();go("vente",id);}
     else{if(page==="new-vente")nv=blankNv();go("home");}
   };
-  const titles={tdb:"Tableau de bord",home:"Événements","new-vente":nv.editId?((ventes.find(x=>x.id===nv.editId)?.refs||[]).length||nv.editId==="site-web"?"Modifier l'événement":"Préparer l'événement"):"Nouvel événement",vente:getVente()?.nom||"Événement",saisie:"Nouvelle vente",admin:"Administration",chambres:"Plan du Château",aide:"Notes de dégustation",degustation:"Notes de dégustation",region:"Région et domaines",benchmark:"Benchmark",genealogie:"Généalogie",clients:"Clients"};
+  const titles={tdb:"Tableau de bord",home:"Événements","new-vente":nv.editId?((ventes.find(x=>x.id===nv.editId)?.refs||[]).length||nv.editId==="site-web"?"Modifier l'événement":"Préparer l'événement"):"Nouvel événement",vente:getVente()?.nom||"Événement",saisie:"Nouvelle vente",admin:"Administration",chambres:"Plan du Château",aide:"Notes de dégustation",skate:"Skate au château",degustation:"Notes de dégustation",region:"Région et domaines",benchmark:"Benchmark",genealogie:"Généalogie",clients:"Clients"};
   qs("#hdr-title").textContent=titles[page]||"Domaine de Ravignan";
   updateNav();
   const m=qs("#main");m.innerHTML="";saisieProdCard=null;
-  m.classList.toggle("wide",["tdb","b2b","chambres","admin","aide","degustation","region","benchmark","genealogie","clients"].includes(page));
+  m.classList.toggle("wide",["tdb","b2b","chambres","skate","admin","aide","degustation","region","benchmark","genealogie","clients"].includes(page));
   if(!db){m.appendChild(el("div","empty","Chargement…"));return;}
   if(page==="vente"&&!getVente()){page="home";}
   // tout le site demande une connexion par email (membres)
@@ -769,6 +792,7 @@ function dessinerPage(){
   else if(page==="tdb")renderTableauDeBord(m);
   else if(page==="genealogie")renderGenealogie(m);
   else if(page==="aide")renderAide(m);
+  else if(page==="skate")renderSkate(m);
   else if(page==="degustation"){page="aide";render();} // ancienne page, fusionnée dans l'aide à la vente
   else if(page==="benchmark")renderBenchmark(m);
   else if(page==="chambres")renderChambres(m);
@@ -2966,21 +2990,9 @@ function geoToit(w,d,h,r){
   const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(tri.flat(),3));g.computeVertexNormals();
   return g;
 }
-function creerVue3D(){
+// décor du château (bâtiments, ravin, arbres, vaches, piscine, tennis), partagé par le Plan du Château et le jeu de skate
+function decorChateau(scene){
   const T=THREE;
-  const renderer=new T.WebGLRenderer({antialias:true});
-  renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
-  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
-  const scene=new T.Scene();scene.background=new T.Color(0xe4edf4);scene.fog=new T.Fog(0xe4edf4,140,300);
-  const camera=new T.PerspectiveCamera(40,4/3,.5,700);
-  const controls=new T.OrbitControls(camera,renderer.domElement);
-  controls.enableDamping=true;controls.dampingFactor=.09;controls.screenSpacePanning=true;
-  controls.minDistance=10;controls.maxDistance=170;controls.maxPolarAngle=Math.PI*.48;
-  controls.rotateSpeed=.8;controls.zoomSpeed=.9;
-  const recentrer=()=>{const k=camera.aspect<1.2?1.22:1;camera.position.set(-38*k,30*k,52*k);controls.target.set(-1,7,0);controls.update();};
-  recentrer();
-  controls.addEventListener("change",()=>{const t=controls.target;t.x=Math.max(-60,Math.min(90,t.x));t.z=Math.max(-120,Math.min(60,t.z));t.y=Math.max(-10,Math.min(25,t.y));});
-
   scene.add(new T.HemisphereLight(0xffffff,0xb8b4a6,.72));
   const sun=new T.DirectionalLight(0xfff6ea,.62);sun.position.set(34,58,46);sun.castShadow=true;
   sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-55,right:55,top:55,bottom:-55,near:10,far:180});sun.shadow.bias=-.0008;
@@ -3088,6 +3100,24 @@ function creerVue3D(){
   [[36,.1,tx,tz-9],[36,.1,tx,tz+9]].forEach(([w,d,x,z])=>bloc(loin,w,3,d,x,1.5,z,grillage));
   [[.1,18,tx-18,tz],[.1,18,tx+18,tz]].forEach(([w,d,x,z])=>bloc(loin,w,3,d,x,1.5,z,grillage));
   for(let i=0;i<6;i++){const b=new T.Mesh(new T.SphereGeometry(.9,8,6),mat.buis);b.position.set(-17.5+i*7,.8,27);b.castShadow=true;scene.add(b);}
+  return {caches,sun};
+}
+function creerVue3D(){
+  const T=THREE;
+  const renderer=new T.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+  const scene=new T.Scene();scene.background=new T.Color(0xe4edf4);scene.fog=new T.Fog(0xe4edf4,140,300);
+  const camera=new T.PerspectiveCamera(40,4/3,.5,700);
+  const controls=new T.OrbitControls(camera,renderer.domElement);
+  controls.enableDamping=true;controls.dampingFactor=.09;controls.screenSpacePanning=true;
+  controls.minDistance=10;controls.maxDistance=170;controls.maxPolarAngle=Math.PI*.48;
+  controls.rotateSpeed=.8;controls.zoomSpeed=.9;
+  const recentrer=()=>{const k=camera.aspect<1.2?1.22:1;camera.position.set(-38*k,30*k,52*k);controls.target.set(-1,7,0);controls.update();};
+  recentrer();
+  controls.addEventListener("change",()=>{const t=controls.target;t.x=Math.max(-60,Math.min(90,t.x));t.z=Math.max(-120,Math.min(60,t.z));t.y=Math.max(-10,Math.min(25,t.y));});
+
+  const {caches}=decorChateau(scene);
 
   const layer=el("div");layer.style.cssText="position:absolute;inset:0;pointer-events:none";
   const pts=[];let sale=true,lw=0,lh=0,box=null,cadre=false;
@@ -3127,6 +3157,14 @@ function creerVue3D(){
       if(!vue.tourne){vue.tourne=true;requestAnimationFrame(boucle);}
     }};
   return vue;
+}
+// jeu de skate 3D autour du château (skate.js, chargé à la demande avec three.js)
+function renderSkate(m){
+  const box=el("div","skate");m.appendChild(box);
+  box.appendChild(el("div","p3-msg","Chargement du jeu…"));
+  Promise.all([chargerThree(),window.lancerSkate?null:chargerScript("skate.js?v=1")])
+    .then(()=>{if(!box.isConnected)return;try{window.lancerSkate(box);}catch(e){console.error(e);box.innerHTML="";box.appendChild(el("div","p3-msg","Le jeu n'est pas disponible sur cet appareil."));}})
+    .catch(()=>{box.innerHTML="";box.appendChild(el("div","p3-msg","Impossible de charger le jeu. Vérifiez la connexion puis réessayez."));});
 }
 function renderPlan3D(z,pos){
   const box=el("div","plan3d");z.appendChild(box);
