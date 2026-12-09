@@ -3953,6 +3953,7 @@ let crmVente="";
 // groupe de clients d'une vente (CRM) : réglé sur la vente, sinon son nom sans l'année ni la date ; « Site web » et « Domaine » pour les ventes permanentes
 const groupeParDefaut=nom=>{const g=String(nom||"").replace(/\b(19|20)\d\d\b/g,"").replace(/\b\d{1,2}\/\d{1,2}(\/\d{2,4})?\b/g,"").replace(/\s*[-–·,]\s*$/,"").replace(/\s{2,}/g," ").trim();return g?g[0].toUpperCase()+g.slice(1):"Vente";};
 const groupeDe=v=>!v?"":v.id==="site-web"?"Site web":v.id==="domaine"?"Domaine":String(v.groupe||"").trim()||groupeParDefaut(v.nom);
+let mcSync={};
 let crm=[], crmCharge=false, crmAbonne=false, crmQuery="", crmFiltre="tous", crmTri="total", crmSel=null, crmImport=null;
 const normEmail=e=>String(e||"").trim().toLowerCase();
 const normTxt=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
@@ -3967,7 +3968,9 @@ function abonnerCrm(){
 function clientsFusion(){
   const map=new Map();
   // une fiche peut porter d'autres clés (ancienne adresse, fiche fusionnée) : leurs achats lui reviennent
-  crm.forEach(c=>{const o={...c,achats:[...(c.achats||[])],sources:[...(c.sources||[])]};map.set(cleClient(c),o);(c.autresCles||[]).forEach(k=>{if(!map.has(k))map.set(k,o);});});
+  crm.forEach(c=>{const o={...c,achats:[...(c.achats||[])],sources:[...(c.sources||[])]};
+    // groupes Mailchimp du contact (synchronisés) : mêmes filtres que les groupes des ventes
+    if(c.groupesMc?.length)o.groupes=[...new Set([...(c.groupes||[]),...c.groupesMc])];map.set(cleClient(c),o);(c.autresCles||[]).forEach(k=>{if(!map.has(k))map.set(k,o);});});
   txs.forEach(t=>{
     const c=clients.get(t.id);if(!c)return;
     const k=cleClient(c);let f=map.get(k);
@@ -4033,7 +4036,15 @@ function renderClients(m){
   // clients d'une vente : pour n'inviter un client qu'aux ventes auxquelles il participe
   const selV=el("select");selV.setAttribute("aria-label","Clients d'un événement");selV.style.cssText="border:1px solid var(--line);border-radius:8px;padding:5px 8px;background:var(--surface)";
   {const nb=new Map();tous.forEach(c=>(c.groupes||[]).forEach(g=>nb.set(g,(nb.get(g)||0)+1)));
-    [["","Tous les groupes"],...[...nb].sort((a,b)=>a[0].localeCompare(b[0])).map(([g,n])=>[g,"Groupe : "+g+" ("+n+")"])].forEach(([v,l])=>{const o=el("option");o.value=v;o.textContent=l;o.selected=crmVente===v;selV.appendChild(o);});}
+    const opt=(par,v,l)=>{const o=el("option");o.value=v;o.textContent=l;o.selected=crmVente===v;par.appendChild(o);};
+    opt(selV,"","Tous les groupes");
+    // groupes Mailchimp, rangés par catégorie comme dans Mailchimp ; puis les groupes des ventes
+    const vus=new Set();
+    (mcSync.groupes||[]).forEach(cat=>{const og=el("optgroup");og.label="Mailchimp · "+cat.categorie;
+      (cat.options||[]).forEach(o=>{if(!nb.has(o.nom)||vus.has(o.nom))return;vus.add(o.nom);opt(og,o.nom,o.nom+" ("+nb.get(o.nom)+")");});
+      if(og.children.length)selV.appendChild(og);});
+    const reste=[...nb].filter(([g])=>!vus.has(g)).sort((a,b)=>a[0].localeCompare(b[0]));
+    if(reste.length){const og=el("optgroup");og.label=vus.size?"Ventes et site":"Groupes";reste.forEach(([g,n])=>opt(og,g,"Groupe : "+g+" ("+n+")"));selV.appendChild(og);}}
   selV.setAttribute("aria-label","Groupe de clients");
   selV.onchange=()=>{crmVente=selV.value;dessinerListe();};
   const ligne=el("div","row");ligne.style.flexWrap="wrap";ligne.appendChild(chips);ligne.appendChild(selV);ligne.appendChild(tri);m.appendChild(ligne);
@@ -4658,7 +4669,7 @@ function demarrerDonnees(){
   },()=>{familleChargee=true;});
   chargerContenu("genealogie").then(d=>{famResume=d.resume||"";if(page==="genealogie"&&!famEdit)render();}).catch(()=>{});
   chargerVendeurs();
-  db.collection("reglages").onSnapshot(s=>{const d=s.docs.find(x=>x.id==="caisse");reglages=d?d.data():{};const q=s.docs.find(x=>x.id==="squarespace_sync");sqSync=q?q.data():{};},()=>{});
+  db.collection("reglages").onSnapshot(s=>{const d=s.docs.find(x=>x.id==="caisse");reglages=d?d.data():{};const q=s.docs.find(x=>x.id==="squarespace_sync");sqSync=q?q.data():{};const mc=s.docs.find(x=>x.id==="mailchimp_sync");mcSync=mc?mc.data():{};},()=>{});
   db.collection("chambres").onSnapshot(s=>{
     chambres=s.docs.map(x=>({id:x.id,...x.data()}));loaded.chambres=true;
     if(page==="chambres")refreshChambres();

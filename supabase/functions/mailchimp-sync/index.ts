@@ -1,5 +1,6 @@
 // Contacts de l'audience Mailchimp → fichier clients de l'app (collection « crm »), sans doublon : même email, même fiche.
 // - Toutes les heures (pg_cron) et au bouton « Synchroniser » ; 1re fois : toute l'audience, ensuite les contacts modifiés.
+// - Groupes Mailchimp (catégories de centres d’intérêt) : recopiés sur chaque fiche (groupesMc) et listés dans reglages/mailchimp_sync.
 // - Abonné : case Newsletter cochée ; désabonné : tag « Désabonné » et Newsletter décochée ; adresse invalide : tag « Email invalide ».
 // Secrets : MAILCHIMP_API_KEY (Mailchimp → Profil → Extras → Clés API, de la forme xxxxxxxx-us21) ;
 //           MAILCHIMP_LIST_ID facultatif (sinon la première audience du compte).
@@ -47,6 +48,18 @@ Deno.serve(async (req) => {
     if (!liste) { const l = await appel("/lists?count=1&fields=lists.id,lists.name"); liste = l.lists?.[0]?.id || ""; }
     if (!liste) throw new Error("Aucune audience sur le compte Mailchimp.");
 
+    // groupes de l’audience (catégories et options), pour les retrouver dans le CRM
+    const groupes: { categorie: string; options: { id: string; nom: string; n: number }[] }[] = [];
+    const nomInteret = new Map<string, string>();
+    const cats = await appel(`/lists/${liste}/interest-categories?count=100&fields=categories.id,categories.title`);
+    for (const c of cats.categories || []) {
+      const it = await appel(`/lists/${liste}/interest-categories/${c.id}/interests?count=100&fields=interests.id,interests.name,interests.subscriber_count`);
+      const options = (it.interests || []).map((i: any) => ({ id: i.id, nom: String(i.name || "").trim(), n: Number(i.subscriber_count || 0) }));
+      options.forEach((o: any) => nomInteret.set(o.id, o.nom));
+      groupes.push({ categorie: String(c.title || "").trim(), options });
+    }
+    await marque({ groupes });
+
     // fiches existantes, par email
     const parEmail = new Map<string, { id: string; data: any }>();
     for (let de = 0; ; de += 1000) {
@@ -64,7 +77,7 @@ Deno.serve(async (req) => {
     // synchro complète sur demande ({ complet: true }) ; sinon, seulement les contacts modifiés depuis la dernière fois
     const corps = await req.json().catch(() => ({}));
     const depuis = !corps?.complet && etat.dernier ? "&since_last_changed=" + encodeURIComponent(new Date(Date.parse(etat.dernier) - 3_600_000).toISOString()) : "";
-    const champs = "members.email_address,members.status,members.merge_fields,members.tags,members.last_changed";
+    const champs = "members.email_address,members.status,members.merge_fields,members.tags,members.interests,members.last_changed";
     let n = 0, nouveaux = 0;
     for (let offset = 0; offset < 50_000; offset += 1000) {
       const page = await appel(`/lists/${liste}/members?count=1000&offset=${offset}&fields=${champs},total_items${depuis}`);
@@ -85,6 +98,8 @@ Deno.serve(async (req) => {
         (mb.tags || []).forEach((t: any) => t?.name && tags.add(t.name));
         if (statut) tags.add(statut);
         d.tags = [...tags];
+        // groupes Mailchimp du contact (options cochées)
+        d.groupesMc = Object.entries(mb.interests || {}).filter(([, oui]) => oui).map(([id]) => nomInteret.get(id)).filter(Boolean);
         d.maj = new Date().toISOString();
         const id = ex ? ex.id : idCrm("e:" + email);
         if (!ex) nouveaux++;
