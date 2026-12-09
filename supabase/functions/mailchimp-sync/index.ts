@@ -1,8 +1,15 @@
-// Contacts de l'audience Mailchimp → fichier clients de l'app (collection « crm »), sans doublon : même email, même fiche.
-// - Toutes les heures (pg_cron) et au bouton « Synchroniser » ; 1re fois : toute l'audience, ensuite les contacts modifiés.
-// - Groupes Mailchimp (catégories de centres d’intérêt) : recopiés sur chaque fiche (groupesMc) et listés dans reglages/mailchimp_sync.
-// - Abonné : case Newsletter cochée ; désabonné : tag « Désabonné » et Newsletter décochée ; adresse invalide : tag « Email invalide ».
-// Secrets : MAILCHIMP_API_KEY (Mailchimp → Profil → Extras → Clés API, de la forme xxxxxxxx-us21) ;
+// Contacts de l'audience Mailchimp ⇄ fichier clients de l'app (collection « crm »), sans doublon : même email, même fiche.
+// Suit la procédure contacts de Ravignan : Mailchimp est la source de vérité, rangée en groupes et sous-groupes.
+// - Toutes les heures (pg_cron) et au bouton « Synchroniser » ; synchro complète par étapes ({ complet: true, offset }) :
+//   chaque appel traite une page de contacts et renvoie { suite } tant qu'il en reste (limite de calcul des fonctions).
+// - Mailchimp → app : coordonnées, statut (Newsletter, « Désabonné », « Email invalide »), balises, groupes cochés (groupesMc).
+//   Les groupes de l'audience (catégories et options) sont listés dans reglages/mailchimp_sync.
+// - App → Mailchimp, seulement avec le consentement (pas d'opposition, accord en Caisse centrale, jamais un désabonné) :
+//   · clients des ventes : ajoutés au sous-groupe de la vente (réglé sur la vente, sinon deviné d'après son nom), avec
+//     « Nom de la vente ou évènement » et « Date vente / événement » pour un nouveau contact ; à défaut de sous-groupe,
+//     la balise « Groupe : … » ;
+//   · groupes cochés à la main sur une fiche client (mcAEnvoyer) : recopiés tels quels dans Mailchimp.
+// Secrets : MAILCHIMP_API_KEY (Mailchimp → Profil → Extras → Clés API, de la forme xxxxxxxx-us8) ;
 //           MAILCHIMP_LIST_ID facultatif (sinon la première audience du compte).
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { crypto as stdCrypto } from "jsr:@std/crypto@1"; // MD5 (identifiant Mailchimp d'un contact)
@@ -17,77 +24,103 @@ const reponse = (corps: unknown, status = 200) =>
 // même clé et même identifiant de fiche que l'app (cleClient / idCrm dans index.html)
 const normEmail = (e: unknown) => String(e || "").trim().toLowerCase();
 const idCrm = (cle: string) => "c" + [...cle].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7).toString(36) + cle.replace(/[^a-z0-9]/g, "").slice(0, 24);
+const normTxt = (s: unknown) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const emailOk = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+// sous-groupe Mailchimp deviné d'après le nom de la vente (même règle que mcSousGroupeAuto dans index.html)
+const REGLES: [RegExp, string][] = [
+  [/guibert|vip ?19|spontini/, "guibert"],
+  [/saint jean de luz|st jean de luz|\bsjdl\b/, "saint jean de luz"],
+  [/vigneron/, "vignerons"],
+  [/noel|marche/, "noel"],
+  [/ecole|paroisse|lycee|college/, "ecoles"],
+  [/salon|napoleon|ambassade/, "autres salons"],
+];
+const PAGE = 500, MAX_ENVOIS = 120;
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return reponse({ erreur: "Méthode non autorisée" }, 405);
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const marque = async (d: Record<string, unknown>) => {
-    const { data: m } = await db.from("docs").select("data").eq("collection", "reglages").eq("id", "mailchimp_sync").maybeSingle();
-    await db.from("docs").upsert({ collection: "reglages", id: "mailchimp_sync", data: { ...(m?.data || {}), ...d } });
+  const lireReglage = async (id: string) => (await db.from("docs").select("data").eq("collection", "reglages").eq("id", id).maybeSingle()).data?.data || {};
+  const ecrireReglage = async (id: string, d: Record<string, unknown>) => {
+    const ex = await lireReglage(id);
+    await db.from("docs").upsert({ collection: "reglages", id, data: { ...ex, ...d } });
   };
+  const marque = (d: Record<string, unknown>) => ecrireReglage("mailchimp_sync", d);
   try {
     const cle = Deno.env.get("MAILCHIMP_API_KEY") || "";
     const dc = cle.split("-")[1];
-    if (!cle || !dc) return reponse({ erreur: "Clé Mailchimp pas encore configurée (secret MAILCHIMP_API_KEY, de la forme …-us21)." }, 503);
+    if (!cle || !dc) return reponse({ erreur: "Clé Mailchimp pas encore configurée (secret MAILCHIMP_API_KEY, de la forme …-us8)." }, 503);
     const api = `https://${dc}.api.mailchimp.com/3.0`;
     const entetes = { Authorization: "Basic " + btoa("ravignan:" + cle) };
-    const appel = async (chemin: string) => {
-      const r = await fetch(api + chemin, { headers: entetes });
+    const appel = async (chemin: string, methode = "GET", corps?: unknown) => {
+      const r = await fetch(api + chemin, { method: methode, headers: { ...entetes, ...(corps ? { "Content-Type": "application/json" } : {}) }, body: corps ? JSON.stringify(corps) : undefined });
       if (r.status === 401 || r.status === 403) throw new Error("Clé Mailchimp refusée.");
-      if (!r.ok) throw new Error("Mailchimp a répondu " + r.status);
-      return r.json();
+      return r;
     };
-    const { data: m } = await db.from("docs").select("data").eq("collection", "reglages").eq("id", "mailchimp_sync").maybeSingle();
-    const etat = m?.data || {};
+    const lire = async (chemin: string) => { const r = await appel(chemin); if (!r.ok) throw new Error("Mailchimp a répondu " + r.status); return r.json(); };
+    const md5 = async (email: string) => [...new Uint8Array(await stdCrypto.subtle.digest("MD5", new TextEncoder().encode(email)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+    const corps = await req.json().catch(() => ({}));
+    const complet = !!corps?.complet, offset0 = Math.max(0, Number(corps?.offset) || 0);
+    const etat = await lireReglage("mailchimp_sync");
     const debut = new Date();
-    if (etat.encours && debut.getTime() - Date.parse(etat.encours) < 60_000) return reponse({ ok: true, n: 0, deja: true });
+    if (!offset0 && etat.encours && debut.getTime() - Date.parse(etat.encours) < 60_000) return reponse({ ok: true, n: 0, deja: true });
     await marque({ encours: debut.toISOString(), erreur: null });
 
     let liste = Deno.env.get("MAILCHIMP_LIST_ID") || "";
-    if (!liste) { const l = await appel("/lists?count=1&fields=lists.id,lists.name"); liste = l.lists?.[0]?.id || ""; }
+    if (!liste) { const l = await lire("/lists?count=1&fields=lists.id,lists.name"); liste = l.lists?.[0]?.id || ""; }
     if (!liste) throw new Error("Aucune audience sur le compte Mailchimp.");
 
-    // groupes de l’audience (catégories et options), pour les retrouver dans le CRM
-    const groupes: { categorie: string; options: { id: string; nom: string; n: number }[] }[] = [];
-    const nomInteret = new Map<string, string>();
-    const cats = await appel(`/lists/${liste}/interest-categories?count=100&fields=categories.id,categories.title`);
+    // groupes de l'audience (catégories et options)
+    const groupes: { id: string; categorie: string; options: { id: string; nom: string; n: number }[] }[] = [];
+    const nomInteret = new Map<string, string>(), idInteret = new Map<string, string>();
+    const cats = await lire(`/lists/${liste}/interest-categories?count=100&fields=categories.id,categories.title`);
     for (const c of cats.categories || []) {
-      const it = await appel(`/lists/${liste}/interest-categories/${c.id}/interests?count=100&fields=interests.id,interests.name,interests.subscriber_count`);
+      const it = await lire(`/lists/${liste}/interest-categories/${c.id}/interests?count=100&fields=interests.id,interests.name,interests.subscriber_count`);
       const options = (it.interests || []).map((i: any) => ({ id: i.id, nom: String(i.name || "").trim(), n: Number(i.subscriber_count || 0) }));
-      options.forEach((o: any) => nomInteret.set(o.id, o.nom));
-      groupes.push({ categorie: String(c.title || "").trim(), options });
+      options.forEach((o: any) => { nomInteret.set(o.id, o.nom); if (!idInteret.has(o.nom)) idInteret.set(o.nom, o.id); });
+      groupes.push({ id: c.id, categorie: String(c.title || "").trim(), options });
     }
     await marque({ groupes });
 
-    // fiches existantes, par email
-    const parEmail = new Map<string, { id: string; data: any }>();
+    // index léger des fiches : email (et adresses rattachées) → id
+    const parEmail = new Map<string, string>(), chezMc = new Set<string>();
     for (let de = 0; ; de += 1000) {
-      const { data, error } = await db.from("docs").select("id,data").eq("collection", "crm").range(de, de + 999);
+      const { data, error } = await db.from("docs").select("id,email:data->>email,autres:data->autresCles,sources:data->sources").eq("collection", "crm").range(de, de + 999);
       if (error) throw error;
-      for (const r of data || []) {
-        const e = normEmail(r.data?.email); if (e) parEmail.set(e, r);
-        // adresses d'une fiche fusionnée ou modifiée : elles restent rattachées à cette fiche
-        for (const k of (r.data?.autresCles || []) as string[]) if (String(k).startsWith("e:") && !parEmail.has(k.slice(2))) parEmail.set(k.slice(2), r);
+      for (const r of (data || []) as any[]) {
+        const e = normEmail(r.email); if (e) { parEmail.set(e, r.id); if ((r.sources || []).includes("Mailchimp")) chezMc.add(e); }
+        for (const k of (r.autres || []) as string[]) if (String(k).startsWith("e:") && !parEmail.has(k.slice(2))) parEmail.set(k.slice(2), r.id);
       }
       if (!data || data.length < 1000) break;
     }
+    const fichesPar = async (ids: string[]) => {
+      const m = new Map<string, any>();
+      for (let i = 0; i < ids.length; i += 200) {
+        const { data, error } = await db.from("docs").select("id,data").eq("collection", "crm").in("id", ids.slice(i, i + 200));
+        if (error) throw error;
+        for (const r of data || []) m.set(r.id, r.data);
+      }
+      return m;
+    };
 
-    // contacts modifiés depuis la dernière synchro (marge d'une heure) ; la 1re fois, toute l'audience
-    // synchro complète sur demande ({ complet: true }) ; sinon, seulement les contacts modifiés depuis la dernière fois
-    const corps = await req.json().catch(() => ({}));
-    const depuis = !corps?.complet && etat.dernier ? "&since_last_changed=" + encodeURIComponent(new Date(Date.parse(etat.dernier) - 3_600_000).toISOString()) : "";
-    const champs = "members.email_address,members.status,members.merge_fields,members.tags,members.interests,members.last_changed";
-    let n = 0, nouveaux = 0;
-    for (let offset = 0; offset < 50_000; offset += 1000) {
-      const page = await appel(`/lists/${liste}/members?count=1000&offset=${offset}&fields=${champs},total_items${depuis}`);
+    // ---------- Mailchimp → app ----------
+    const depuis = !complet && etat.dernier ? "&since_last_changed=" + encodeURIComponent(new Date(Date.parse(etat.dernier) - 3_600_000).toISOString()) : "";
+    const champs = "members.email_address,members.status,members.merge_fields,members.tags,members.interests,total_items";
+    let n = 0, nouveaux = 0, suite: number | null = null, total = 0;
+    for (let offset = offset0, pages = 0; ; offset += PAGE, pages++) {
+      if (pages >= (complet ? 1 : 4)) { suite = offset; break; }
+      const page = await lire(`/lists/${liste}/members?count=${PAGE}&offset=${offset}&fields=${champs}${depuis}`);
+      total = Number(page.total_items || 0);
+      const membres = (page.members || []).filter((mb: any) => normEmail(mb.email_address));
+      const existantes = await fichesPar([...new Set(membres.map((mb: any) => parEmail.get(normEmail(mb.email_address))).filter(Boolean))] as string[]);
       const lot: any[] = [];
-      for (const mb of page.members || []) {
+      for (const mb of membres) {
         const email = normEmail(mb.email_address);
-        if (!email) continue;
+        const idEx = parEmail.get(email), ex = idEx ? existantes.get(idEx) : null;
+        const d = ex ? { ...ex } : { prenom: "", nom: "", email, tel: "", adresse: "", cp: "", ville: "", pays: "", tags: [], notes: "", sources: [], achats: [], newsletter: false };
         const mf = mb.merge_fields || {};
-        const ex = parEmail.get(email);
-        const d = ex ? { ...ex.data } : { prenom: "", nom: "", email, tel: "", adresse: "", cp: "", ville: "", pays: "", tags: [], notes: "", sources: [], achats: [], newsletter: false };
         const adr = typeof mf.ADDRESS === "object" && mf.ADDRESS ? mf.ADDRESS : {};
         const complete: Record<string, string> = { prenom: mf.FNAME, nom: mf.LNAME, tel: mf.PHONE, adresse: [adr.addr1, adr.addr2].filter(Boolean).join(", "), cp: adr.zip, ville: adr.city, pays: adr.country };
         for (const [k, val] of Object.entries(complete)) if (!d[k] && val) d[k] = String(val);
@@ -98,12 +131,12 @@ Deno.serve(async (req) => {
         (mb.tags || []).forEach((t: any) => t?.name && tags.add(t.name));
         if (statut) tags.add(statut);
         d.tags = [...tags];
-        // groupes Mailchimp du contact (options cochées)
-        d.groupesMc = Object.entries(mb.interests || {}).filter(([, oui]) => oui).map(([id]) => nomInteret.get(id)).filter(Boolean);
+        // groupes cochés dans Mailchimp (sauf si une modification faite dans l'app attend d'y être envoyée)
+        if (!d.mcAEnvoyer) d.groupesMc = Object.entries(mb.interests || {}).filter(([, oui]) => oui).map(([id]) => nomInteret.get(id)).filter(Boolean);
         d.maj = new Date().toISOString();
-        const id = ex ? ex.id : idCrm("e:" + email);
-        if (!ex) nouveaux++;
-        parEmail.set(email, { id, data: d });
+        const id = idEx || idCrm("e:" + email);
+        if (!idEx) { nouveaux++; parEmail.set(email, id); }
+        chezMc.add(email);
         lot.push({ collection: "crm", id, data: d, updated_at: d.maj });
         n++;
       }
@@ -111,52 +144,110 @@ Deno.serve(async (req) => {
         const { error } = await db.from("docs").upsert(lot.slice(i, i + 200), { onConflict: "collection,id" });
         if (error) throw error;
       }
-      if ((page.members || []).length < 1000) break;
+      if ((page.members || []).length < PAGE) break;
     }
-    // ---------- sens app → Mailchimp ----------
-    // Clients des ventes privées avec un email, sans opposition (en Caisse centrale : avec leur accord), pas désabonnés :
-    // ajoutés à l'audience s'ils n'y sont pas (jamais réinscrits s'ils s'y sont désabonnés), et étiquetés avec leurs ventes.
-    const { data: lesVentes } = await db.from("docs").select("id,data").eq("collection", "ventes");
-    // groupe de clients de chaque vente (même règle que l'app : réglé sur la vente, sinon le nom sans année ni date)
+    if (suite !== null) {
+      await marque({ encours: null, erreur: null, progression: `${Math.min(suite, total)} / ${total}` });
+      return reponse({ ok: true, n, nouveaux, suite, total });
+    }
+
+    // ---------- app → Mailchimp ----------
+    // champs « Nom de la vente ou évènement » et « Date vente / événement »
+    const mfs = await lire(`/lists/${liste}/merge-fields?count=100&fields=merge_fields.tag,merge_fields.name,merge_fields.type,merge_fields.options`);
+    const champ = (re: RegExp) => (mfs.merge_fields || []).find((f: any) => re.test(normTxt(f.name)));
+    const mfNom = champ(/^nom .*vente|^nom .*evenement/), mfDate = champ(/^date .*vente|^date .*evenement/);
+    const dateMc = (iso: string) => {
+      const [a, m, j] = String(iso || "").slice(0, 10).split("-"); if (!a || !m || !j) return "";
+      if (mfDate?.type !== "date" && mfDate?.type !== "birthday") return `${j}/${m}/${a}`;
+      return /^mm/i.test(mfDate?.options?.date_format || "") ? `${m}/${j}/${a}` : `${j}/${m}/${a}`;
+    };
+    const optionPour = (regle: string) => { for (const [nom, id] of idInteret) if (normTxt(nom).includes(regle)) return { nom, id }; return null; };
+    const sousGroupe = (v: any) => {
+      const choisi = String(v?.mcGroupe || "").trim();
+      if (choisi === "-") return null;
+      if (choisi && idInteret.has(choisi)) return { nom: choisi, id: idInteret.get(choisi)! };
+      const nom = normTxt(v?.nom);
+      for (const [re, regle] of REGLES) if (re.test(nom)) return optionPour(regle);
+      return null;
+    };
     const groupeParDefaut = (nom: string) => { const g = String(nom || "").replace(/\b(19|20)\d\d\b/g, "").replace(/\b\d{1,2}\/\d{1,2}(\/\d{2,4})?\b/g, "").replace(/\s*[-–·,]\s*$/, "").replace(/\s{2,}/g, " ").trim(); return g ? g[0].toUpperCase() + g.slice(1) : "Vente"; };
-    const nomVente = new Map((lesVentes || []).map((v: any) => [v.id, String(v.data?.groupe || "").trim() || groupeParDefaut(v.data?.nom)]));
-    const permanentes = new Set((lesVentes || []).filter((v: any) => v.data?.permanente).map((v: any) => v.id));
-    const lire = async (col: string) => { const rows: any[] = []; for (let de = 0; ; de += 1000) { const { data, error } = await db.from("docs").select("id,data").eq("collection", col).range(de, de + 999); if (error) throw error; rows.push(...(data || [])); if (!data || data.length < 1000) break; } return rows; };
-    const lesTx = await lire("transactions"), lesClients = new Map((await lire("clients")).map((r) => [r.id, r.data]));
+    const { data: lesVentes } = await db.from("docs").select("id,data").eq("collection", "ventes");
+    const ventes = new Map((lesVentes || []).map((v: any) => [v.id, v.data || {}]));
+    const lireCol = async (col: string, sel: string) => { const rows: any[] = []; for (let de = 0; ; de += 1000) { const { data, error } = await db.from("docs").select(sel).eq("collection", col).range(de, de + 999); if (error) throw error; rows.push(...(data || [])); if (!data || data.length < 1000) break; } return rows; };
+    const lesTx = await lireCol("transactions", "id,venteId:data->>venteId,source:data->>source,type:data->>type,statut:data->>statut,date:data->>date");
+    const lesClients = new Map((await lireCol("clients", "id,email:data->>email,prenom:data->>prenom,nom:data->>nom,anonyme:data->>anonyme,opposition:data->>opposition,consentement:data->>consentement")).map((r) => [r.id, r]));
     const { data: des } = await db.from("desabonnes").select("email");
     const desabonnes = new Set((des || []).map((x: any) => normEmail(x.email)));
-    const aPousser = new Map<string, { prenom: string; nom: string; ventes: Set<string> }>();
+    // fiches marquées désabonnées / invalides : jamais réinscrites
+    const bloques = new Set<string>();
+    {
+      const rows = await lireCol("crm", "email:data->>email,tags:data->tags");
+      for (const r of rows) if ((r.tags || []).some((x: string) => /désabonn|invalide/i.test(x))) bloques.add(normEmail(r.email));
+    }
+    type Envoi = { prenom: string; nom: string; interets: Set<string>; tags: Set<string>; vente?: { nom: string; date: string } };
+    const aPousser = new Map<string, Envoi>();
     for (const t of lesTx) {
-      const td = t.data || {};
-      if (td.source === "site" || td.type === "avoir" || td.statut === "abandonnee" || permanentes.has(td.venteId)) continue;
+      if (t.source === "site" || t.type === "avoir" || t.statut === "abandonnee") continue;
+      const v = ventes.get(t.venteId); if (!v || v.permanente) continue;
       const c = lesClients.get(t.id) || {};
       const email = normEmail(c.email);
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || c.anonyme || c.opposition || c.consentement === false || desabonnes.has(email)) continue;
-      const fiche = parEmail.get(email);
-      if (fiche && (fiche.data?.tags || []).some((x: string) => /désabonn|invalide/i.test(x))) continue;
-      const p = aPousser.get(email) || { prenom: String(c.prenom || ""), nom: String(c.nom || ""), ventes: new Set<string>() };
-      const nv = nomVente.get(td.venteId); if (nv) p.ventes.add(nv);
+      if (!emailOk(email) || c.anonyme === "true" || c.opposition === "true" || c.consentement === "false" || desabonnes.has(email) || bloques.has(email)) continue;
+      const p = aPousser.get(email) || { prenom: String(c.prenom || ""), nom: String(c.nom || ""), interets: new Set<string>(), tags: new Set<string>() };
+      const sg = sousGroupe(v);
+      if (sg) p.interets.add(sg.id); else p.tags.add(("Groupe : " + (String(v.groupe || "").trim() || groupeParDefaut(v.nom))).slice(0, 100));
+      const dv = String(v.dateDebut || t.date || "");
+      if (!p.vente || dv > p.vente.date) p.vente = { nom: String(v.nom || ""), date: dv };
       aPousser.set(email, p);
     }
-    // 1. inscription des nouveaux (par lots de 500 ; les contacts existants ne sont pas modifiés)
-    let ajoutes = 0; const liste_ = [...aPousser.entries()];
-    for (let i = 0; i < liste_.length; i += 500) {
-      const membres = liste_.slice(i, i + 500).map(([email, p]) => ({ email_address: email, status: "subscribed", merge_fields: { FNAME: p.prenom, LNAME: p.nom } }));
-      const r = await fetch(`${api}/lists/${liste}`, { method: "POST", headers: { ...entetes, "Content-Type": "application/json" }, body: JSON.stringify({ members: membres, update_existing: false }) });
-      if (!r.ok) throw new Error("Mailchimp (envoi des clients) a répondu " + r.status);
-      const res = await r.json(); ajoutes += Number(res.total_created || 0);
+    // envois déjà faits (empreinte par contact) : on n'envoie que ce qui a changé
+    const envois: Record<string, string> = (await lireReglage("mailchimp_envois")).e || {};
+    let envoyes = 0, ajoutes = 0, echecs = 0, restants = 0;
+    for (const [email, p] of aPousser) {
+      const sig = [...p.interets].sort().join(",") + "|" + [...p.tags].sort().join(",");
+      if (envois[email] === sig) continue;
+      if (envoyes >= MAX_ENVOIS) { restants++; continue; }
+      const dejaChezMc = chezMc.has(email); // connu de Mailchimp : on garde sa provenance d'origine
+      const merge: Record<string, string> = { FNAME: p.prenom, LNAME: p.nom };
+      if (!dejaChezMc && p.vente) { if (mfNom) merge[mfNom.tag] = p.vente.nom.slice(0, 255); if (mfDate && dateMc(p.vente.date)) merge[mfDate.tag] = dateMc(p.vente.date); }
+      const hash = await md5(email);
+      const r = await appel(`/lists/${liste}/members/${hash}`, "PUT", {
+        email_address: email, status_if_new: "subscribed",
+        ...(dejaChezMc ? {} : { merge_fields: merge }),
+        ...(p.interets.size ? { interests: Object.fromEntries([...p.interets].map((id) => [id, true])) } : {}),
+      });
+      if (!r.ok) { echecs++; envoyes++; continue; }
+      const res = await r.json();
+      if (!dejaChezMc && res.status === "subscribed") ajoutes++;
+      if (p.tags.size) await appel(`/lists/${liste}/members/${hash}/tags`, "POST", { tags: [...p.tags].map((name) => ({ name, status: "active" })) });
+      envois[email] = sig; envoyes++;
     }
-    // 2. étiquettes « Groupe : … » (pour n'inviter chaque client qu'aux ventes auxquelles il participe)
-    let etiquetes = 0;
-    for (const [email, p] of liste_) {
-      if (!p.ventes.size) continue;
-      const hash = [...new Uint8Array(await stdCrypto.subtle.digest("MD5", new TextEncoder().encode(email)))].map((b) => b.toString(16).padStart(2, "0")).join("");
-      const r = await fetch(`${api}/lists/${liste}/members/${hash}/tags`, { method: "POST", headers: { ...entetes, "Content-Type": "application/json" },
-        body: JSON.stringify({ tags: [...p.ventes].map((v) => ({ name: ("Groupe : " + v).slice(0, 100), status: "active" })) }) });
-      if (r.ok || r.status === 204) etiquetes++;
+    // groupes modifiés à la main sur une fiche client
+    let fichesEnvoyees = 0;
+    {
+      const { data: aEnvoyer, error } = await db.from("docs").select("id,data").eq("collection", "crm").eq("data->>mcAEnvoyer", "true").limit(60);
+      if (error) throw error;
+      for (const r of aEnvoyer || []) {
+        const d = { ...(r.data || {}) };
+        const email = normEmail(d.email);
+        if (emailOk(email)) {
+          const coches = new Set((d.groupesMc || []).map((g: string) => idInteret.get(g)).filter(Boolean));
+          const interests = Object.fromEntries([...nomInteret.keys()].map((id) => [id, coches.has(id)]));
+          const nouveau = !(d.sources || []).includes("Mailchimp");
+          // un nouveau contact n'est ajouté que s'il a donné son accord (case Newsletter cochée, pas désabonné)
+          if (!nouveau || (d.newsletter && !bloques.has(email) && !desabonnes.has(email))) {
+            const r2 = await appel(`/lists/${liste}/members/${await md5(email)}`, "PUT", { email_address: email, status_if_new: "subscribed", interests, ...(nouveau ? { merge_fields: { FNAME: d.prenom || "", LNAME: d.nom || "" } } : {}) });
+            if (!r2.ok) { echecs++; continue; }
+            if (nouveau) d.sources = [...new Set([...(d.sources || []), "Mailchimp"])];
+            fichesEnvoyees++;
+          }
+        }
+        delete d.mcAEnvoyer; d.maj = new Date().toISOString();
+        await db.from("docs").upsert({ collection: "crm", id: r.id, data: d, updated_at: d.maj }, { onConflict: "collection,id" });
+      }
     }
-    await marque({ dernier: debut.toISOString(), n, nouveaux, envoyes: liste_.length, ajoutes, etiquetes, encours: null, erreur: null });
-    return reponse({ ok: true, n, nouveaux, envoyes: liste_.length, ajoutes, etiquetes });
+    await ecrireReglage("mailchimp_envois", { e: envois });
+    await marque({ dernier: debut.toISOString(), n, nouveaux, envoyes, ajoutes, echecs, restants, fichesEnvoyees, progression: null, encours: null, erreur: null });
+    return reponse({ ok: true, n, nouveaux, envoyes, ajoutes, echecs, restants, fichesEnvoyees });
   } catch (e) {
     console.error(e);
     const msg = (e as Error).message || "La synchronisation a échoué";

@@ -218,6 +218,9 @@ h3.sub{margin:6px 0 0;font-size:12px;text-transform:uppercase;letter-spacing:.06
 .fm-ta{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:15px;width:100%;background:var(--surface);color:var(--fg);font-family:inherit}
 .field select[multiple]{padding:6px}
 .fm-ck{font-size:14px;display:flex;align-items:center;gap:6px}
+.mc-groupes{border:1px solid var(--line);border-radius:10px;padding:8px 12px 10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 16px}
+.mc-groupes legend{font-weight:700;font-size:14px;padding:0 4px}.mc-groupes>p{grid-column:1/-1;margin:0;font-size:12px}
+.mc-cat{display:flex;flex-direction:column;gap:3px}.mc-cat-titre{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
 .hero{position:relative;border-radius:16px;overflow:hidden;min-height:200px;display:flex;align-items:flex-end;background:#2b1a0c}
 .hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;max-width:none}
 .hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,10,0,0) 20%,rgba(20,10,0,.78))}
@@ -1197,6 +1200,7 @@ function renderNewVente(m){
   const c=el("div","card",`<h2>Informations</h2>
     <div class="field"><label for="nv-nom">Nom de l'événement</label><input id="nv-nom" placeholder="Marché de Noël 2026" value="${esc(nv.nom)}"></div>
     <div class="field"><label for="nv-groupe">Groupe de clients <small class="muted">(fichier clients : chaque acheteur y est ajouté automatiquement)</small></label><input id="nv-groupe" list="nv-groupes" placeholder="${esc(groupeParDefaut(nv.nom)||"ex : Paroisse Sainte Croix")}" value="${esc(nv.groupe||"")}"><datalist id="nv-groupes">${[...new Set(ventes.map(groupeDe).filter(Boolean))].sort().map(g=>`<option value="${esc(g)}">`).join("")}</datalist></div>
+    ${(mcSync.groupes||[]).length?`<div class="field"><label for="nv-mc">Sous-groupe Mailchimp <small class="muted">(les clients qui acceptent nos actualités y sont inscrits, avec le nom et la date de la vente)</small></label><select id="nv-mc"></select></div>`:""}
     <div class="field"><label for="nv-lieu">Lieu</label><input id="nv-lieu" placeholder="Salle des fêtes" value="${esc(nv.lieu)}"></div>
     <div class="grid2">
       <div class="field"><label for="nv-deb">Date début</label><input id="nv-deb" type="date" value="${esc(nv.dateDebut)}"></div>
@@ -1206,6 +1210,12 @@ function renderNewVente(m){
   `);
   m.appendChild(c);
   {const a=c.querySelector("#nv-asso");if(a)a.onchange=e=>{nv.association=e.target.checked;};}
+  {const sm=c.querySelector("#nv-mc");if(sm){const remplir=()=>{const auto=mcSousGroupeAuto(nv.nom);sm.innerHTML="";
+      const opt=(par,v,l)=>{const o=el("option");o.value=v;o.textContent=l;o.selected=(nv.mcGroupe||"")===v;par.appendChild(o);};
+      opt(sm,"",auto?"Automatique : "+auto:"Automatique : aucun (balise « Groupe : … »)");
+      (mcSync.groupes||[]).forEach(cat=>{if(!(cat.options||[]).length)return;const og=el("optgroup");og.label=cat.categorie;cat.options.forEach(o=>opt(og,o.nom,o.nom));sm.appendChild(og);});
+      opt(sm,"-","Aucun sous-groupe (balise « Groupe : … »)");};
+    remplir();sm.onchange=()=>{nv.mcGroupe=sm.value;};c.querySelector("#nv-nom").addEventListener("change",remplir);}}
   const map={"nv-nom":"nom","nv-lieu":"lieu","nv-deb":"dateDebut","nv-fin":"dateFin","nv-groupe":"groupe"};
   Object.keys(map).forEach(id=>{qs("#"+id).oninput=e=>{nv[map[id]]=e.target.value;};});
   // vendeurs de la vente : choisis dans la liste (Administration), ou soi-même quand on est connecté
@@ -1379,7 +1389,7 @@ async function createVente(){
               ...nv.extras.map(x=>({id:x.id,nom:x.nom,format:x.format,stock:Math.max(0,x.stock||0),prix:x.prix,...avecProv(x)}))];
   const ancienne=nv.editId?ventes.find(x=>x.id===nv.editId):null;
   const id=ancienne?ancienne.id:"v"+uid();
-  const v={...(String(nv.groupe||"").trim()?{groupe:String(nv.groupe).trim()}:{}),...(ancienne&&ancienne.planning?{planning:ancienne.planning}:{}),...(ancienne&&ancienne.permanente?{permanente:true,dateFin:""}:{}),nom:nv.nom.trim(),lieu:nv.lieu.trim(),dateDebut:nv.dateDebut,dateFin:nv.dateFin||nv.dateDebut,...(nv.association?{association:true}:{}),vendeurPrincipal:nv.vendeurs[0],vendeurs:nv.vendeurs,refs,cloturee:false,createdAt:ancienne?.createdAt||new Date().toISOString()};
+  const v={...(String(nv.groupe||"").trim()?{groupe:String(nv.groupe).trim()}:{}),...(nv.mcGroupe?{mcGroupe:nv.mcGroupe}:{}),...(ancienne&&ancienne.planning?{planning:ancienne.planning}:{}),...(ancienne&&ancienne.permanente?{permanente:true,dateFin:""}:{}),nom:nv.nom.trim(),lieu:nv.lieu.trim(),dateDebut:nv.dateDebut,dateFin:nv.dateFin||nv.dateDebut,...(nv.association?{association:true}:{}),vendeurPrincipal:nv.vendeurs[0],vendeurs:nv.vendeurs,refs,cloturee:false,createdAt:ancienne?.createdAt||new Date().toISOString()};
   // modification : on garde tout l'existant (clôture, remerciements, réassorts…) et on remplace les champs du formulaire
   if(ancienne){const garde=stripId(ancienne);
     v.refs=v.refs.map(r=>{const o=(ancienne.refs||[]).find(x=>x.id===r.id);return o?{...o,...r}:r;});
@@ -1454,7 +1464,7 @@ function renderPlanningVente(m,v){
 function preparerVente(v){
   if(!peutGerer(v))return flash("Seul le vendeur responsable ou un administrateur peut modifier cet événement.");
   nv={nom:v.nom||"",lieu:v.lieu||"",dateDebut:v.dateDebut||today(),dateFin:v.dateFin||v.dateDebut||today(),vendeur:monPrenom,
-    groupe:v.groupe||"",vendeurs:(v.vendeurs||[]).length?[...v.vendeurs]:[monPrenom].filter(Boolean),refs:(v.refs||[]).map(r=>({...r,stock:String(r.stock??"")})),extras:[],
+    groupe:v.groupe||"",mcGroupe:v.mcGroupe||"",vendeurs:(v.vendeurs||[]).length?[...v.vendeurs]:[monPrenom].filter(Boolean),refs:(v.refs||[]).map(r=>({...r,stock:String(r.stock??"")})),extras:[],
     ...(v.association?{association:true}:{}),editId:v.id,permanente:!!v.permanente,
     planning:JSON.parse(JSON.stringify(v.planning||{}))};
   if(!nv.planning.creneaux)nv.planning.creneaux=[];
@@ -1464,7 +1474,12 @@ function preparerVente(v){
 /* ---------- vente permanente du site web (commandes Squarespace payées par Stripe) ---------- */
 async function synchroniser(fonction,bouton,nom,corps){
   const lib=bouton.textContent;bouton.disabled=true;bouton.textContent="Synchronisation…";
-  try{const {data,error}=await sb.functions.invoke(fonction,{body:corps||{}});
+  try{let {data,error}=await sb.functions.invoke(fonction,{body:corps||{}});
+    // synchro par étapes (grosse audience) : on enchaîne les pages tant que la fonction annonce une suite
+    let cumul=0,nouv=0;
+    while(data&&data.suite!=null&&!data.erreur&&!error){cumul+=data.n||0;nouv+=data.nouveaux||0;bouton.textContent=`Synchronisation… ${Math.min(data.suite,data.total||data.suite)} / ${data.total||"?"}`;
+      ({data,error}=await sb.functions.invoke(fonction,{body:{...(corps||{}),offset:data.suite}}));}
+    if(data&&!data.erreur){data.n=(data.n||0)+cumul;data.nouveaux=(data.nouveaux||0)+nouv;}
     let msg=data&&data.erreur;if(error&&!msg){try{msg=(await error.context.json()).erreur;}catch(_){msg=error.message;}}
     if(msg)flash(nom+" : "+msg);else flash(nom+" : "+(data.n||0)+" élément"+((data.n||0)>1?"s":"")+" synchronisé"+((data.n||0)>1?"s":"")+(data.nouveaux?", dont "+data.nouveaux+" nouveau"+(data.nouveaux>1?"x":""):"")+(data.envoyes!=null?`. Vers Mailchimp : ${data.envoyes} clients des ventes, ${data.ajoutes} ajouté${data.ajoutes>1?"s":""}`:"")+".","ok");
     ["transactions","clients","crm","ventes"].forEach(c=>db.recharger&&db.recharger(c));}
@@ -3954,6 +3969,11 @@ let crmVente="";
 const groupeParDefaut=nom=>{const g=String(nom||"").replace(/\b(19|20)\d\d\b/g,"").replace(/\b\d{1,2}\/\d{1,2}(\/\d{2,4})?\b/g,"").replace(/\s*[-–·,]\s*$/,"").replace(/\s{2,}/g," ").trim();return g?g[0].toUpperCase()+g.slice(1):"Vente";};
 const groupeDe=v=>!v?"":v.id==="site-web"?"Site web":v.id==="domaine"?"Domaine":String(v.groupe||"").trim()||groupeParDefaut(v.nom);
 let mcSync={};
+// procédure contacts : chaque vente range ses clients dans un sous-groupe Mailchimp (réglé sur la vente, sinon deviné d'après son nom)
+const MC_REGLES=[[/guibert|vip ?19|spontini/,"guibert"],[/saint jean de luz|st jean de luz|sjdl/,"saint jean de luz"],[/vigneron/,"vignerons"],[/noel|marche/,"noel"],[/ecole|paroisse|lycee|college/,"ecoles"],[/salon|napoleon|ambassade/,"autres salons"]];
+const mcOptions=()=>(mcSync.groupes||[]).flatMap(c=>(c.options||[]).map(o=>({...o,categorie:c.categorie})));
+function mcSousGroupeAuto(nom){const n=normTxt(nom).replace(/[^a-z0-9]+/g," ");for(const [re,r] of MC_REGLES)if(re.test(n)){const o=mcOptions().find(o=>normTxt(o.nom).replace(/[^a-z0-9]+/g," ").includes(r));if(o)return o.nom;}return "";}
+function mcSousGroupe(v){const c=String(v?.mcGroupe||"").trim();if(c==="-")return "";return c||mcSousGroupeAuto(v?.nom);}
 let crm=[], crmCharge=false, crmAbonne=false, crmQuery="", crmFiltre="tous", crmTri="total", crmSel=null, crmImport=null;
 const normEmail=e=>String(e||"").trim().toLowerCase();
 const normTxt=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
@@ -4112,6 +4132,14 @@ function ficheClient(c,fermer){
   f.appendChild(champ("adresse","Adresse",c.adresse));
   const g3=el("div","grid3");g3.appendChild(champ("cp","Code postal",c.cp));g3.appendChild(champ("ville","Ville",c.ville));g3.appendChild(champ("pays","Pays",c.pays));f.appendChild(g3);
   f.appendChild(champ("tags","Étiquettes (séparées par des virgules)",(c.tags||[]).join(", ")));
+  // groupes Mailchimp (procédure contacts) : cochés ici, ils sont recopiés dans Mailchimp à la synchro suivante
+  if((mcSync.groupes||[]).length){const gm=el("fieldset","mc-groupes");gm.appendChild(txt("legend","","Groupes Mailchimp"));
+    const coches=new Set(c.groupesMc||[]);
+    mcSync.groupes.forEach(cat=>{if(!(cat.options||[]).length)return;const bloc=el("div","mc-cat");bloc.appendChild(txt("div","mc-cat-titre",cat.categorie));
+      cat.options.forEach(o=>{const l=el("label","fm-ck");const i=el("input");i.type="checkbox";i.value=o.nom;i.checked=coches.has(o.nom);i.className="cr-mc";l.appendChild(i);l.appendChild(document.createTextNode(" "+o.nom));bloc.appendChild(l);});
+      gm.appendChild(bloc);});
+    gm.appendChild(txt("p","muted","Seuls les contacts qui ont donné leur accord (case Newsletter) sont ajoutés à Mailchimp."));
+    f.appendChild(gm);}
   const nd=el("div","field");const nl=txt("label","","Notes");nl.htmlFor="cr-notes";nd.appendChild(nl);const ta=el("textarea","fm-ta");ta.id="cr-notes";ta.rows=3;ta.value=c.notes||"";nd.appendChild(ta);f.appendChild(nd);
   const ck=el("label","fm-ck");const cb=el("input");cb.type="checkbox";cb.id="cr-newsletter";cb.checked=!!c.newsletter;ck.appendChild(cb);ck.appendChild(document.createTextNode(" Newsletter"));f.appendChild(ck);
   const r=el("div","row");r.style.justifyContent="flex-start";const ok=el("button","btn primary sm",nouveau?"Créer":"Enregistrer");ok.type="submit";r.appendChild(ok);f.appendChild(r);
@@ -4120,6 +4148,8 @@ function ficheClient(c,fermer){
     const d={...stripId(base),prenom:v("prenom"),nom:v("nom"),email:normEmail(v("email")),tel:v("tel"),adresse:v("adresse"),cp:v("cp"),ville:v("ville"),pays:v("pays"),
       tags:v("tags").split(",").map(t=>t.trim()).filter(Boolean),notes:f.querySelector("#cr-notes").value.trim(),newsletter:f.querySelector("#cr-newsletter").checked,
       sources:base.sources||[],achats:base.achats||[],maj:new Date().toISOString()};
+    {const cases=[...f.querySelectorAll(".cr-mc")];if(cases.length){d.groupesMc=cases.filter(i=>i.checked).map(i=>i.value);
+      if(d.groupesMc.slice().sort().join("|")!==(base.groupesMc||[]).slice().sort().join("|"))d.mcAEnvoyer=true;}}
     if(!d.prenom&&!d.nom&&!d.email)return flash("Indiquez au moins un nom ou un email.");
     if(d.email&&!emailOk(d.email))return flash("L'email n'est pas valide.");
     // modification : l'ancienne adresse reste rattachée à la fiche (avec ses achats) ; on garde la trace des changements
