@@ -4132,13 +4132,13 @@ function ficheClient(c,fermer){
   f.appendChild(champ("adresse","Adresse",c.adresse));
   const g3=el("div","grid3");g3.appendChild(champ("cp","Code postal",c.cp));g3.appendChild(champ("ville","Ville",c.ville));g3.appendChild(champ("pays","Pays",c.pays));f.appendChild(g3);
   f.appendChild(champ("tags","Étiquettes (séparées par des virgules)",(c.tags||[]).join(", ")));
-  // groupes Mailchimp (procédure contacts) : cochés ici, ils sont recopiés dans Mailchimp à la synchro suivante
+  // groupes Mailchimp (procédure contacts) : la fiche fait foi, Mailchimp les reprend à la synchro suivante
   if((mcSync.groupes||[]).length){const gm=el("fieldset","mc-groupes");gm.appendChild(txt("legend","","Groupes Mailchimp"));
     const coches=new Set(c.groupesMc||[]);
     mcSync.groupes.forEach(cat=>{if(!(cat.options||[]).length)return;const bloc=el("div","mc-cat");bloc.appendChild(txt("div","mc-cat-titre",cat.categorie));
       cat.options.forEach(o=>{const l=el("label","fm-ck");const i=el("input");i.type="checkbox";i.value=o.nom;i.checked=coches.has(o.nom);i.className="cr-mc";l.appendChild(i);l.appendChild(document.createTextNode(" "+o.nom));bloc.appendChild(l);});
       gm.appendChild(bloc);});
-    gm.appendChild(txt("p","muted","Seuls les contacts qui ont donné leur accord (case Newsletter) sont ajoutés à Mailchimp."));
+    gm.appendChild(txt("p","muted","Le fichier clients fait foi : à chaque synchro (toutes les heures), Mailchimp reprend les groupes, coordonnées et balises de la fiche. Un nouveau contact n'y est ajouté qu'avec son accord (case Newsletter) ; décocher la case le désinscrit."));
     f.appendChild(gm);}
   const nd=el("div","field");const nl=txt("label","","Notes");nl.htmlFor="cr-notes";nd.appendChild(nl);const ta=el("textarea","fm-ta");ta.id="cr-notes";ta.rows=3;ta.value=c.notes||"";nd.appendChild(ta);f.appendChild(nd);
   const ck=el("label","fm-ck");const cb=el("input");cb.type="checkbox";cb.id="cr-newsletter";cb.checked=!!c.newsletter;ck.appendChild(cb);ck.appendChild(document.createTextNode(" Newsletter"));f.appendChild(ck);
@@ -4148,8 +4148,8 @@ function ficheClient(c,fermer){
     const d={...stripId(base),prenom:v("prenom"),nom:v("nom"),email:normEmail(v("email")),tel:v("tel"),adresse:v("adresse"),cp:v("cp"),ville:v("ville"),pays:v("pays"),
       tags:v("tags").split(",").map(t=>t.trim()).filter(Boolean),notes:f.querySelector("#cr-notes").value.trim(),newsletter:f.querySelector("#cr-newsletter").checked,
       sources:base.sources||[],achats:base.achats||[],maj:new Date().toISOString()};
-    {const cases=[...f.querySelectorAll(".cr-mc")];if(cases.length){d.groupesMc=cases.filter(i=>i.checked).map(i=>i.value);
-      if(d.groupesMc.slice().sort().join("|")!==(base.groupesMc||[]).slice().sort().join("|"))d.mcAEnvoyer=true;}}
+    // le CRM fait foi : la synchro horaire renvoie à Mailchimp toute fiche modifiée (groupes, coordonnées, newsletter, balises)
+    {const cases=[...f.querySelectorAll(".cr-mc")];if(cases.length)d.groupesMc=cases.filter(i=>i.checked).map(i=>i.value);}
     if(!d.prenom&&!d.nom&&!d.email)return flash("Indiquez au moins un nom ou un email.");
     if(d.email&&!emailOk(d.email))return flash("L'email n'est pas valide.");
     // modification : l'ancienne adresse reste rattachée à la fiche (avec ses achats) ; on garde la trace des changements

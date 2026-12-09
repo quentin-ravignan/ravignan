@@ -1,14 +1,18 @@
-// Contacts de l'audience Mailchimp ⇄ fichier clients de l'app (collection « crm »), sans doublon : même email, même fiche.
-// Suit la procédure contacts de Ravignan : Mailchimp est la source de vérité, rangée en groupes et sous-groupes.
+// Fichier clients de l'app (collection « crm ») → audience Mailchimp, sans doublon : même email, même fiche.
+// Le CRM est la source de vérité : coordonnées, newsletter, groupes et balises partent de la fiche vers Mailchimp.
+// De Mailchimp ne remontent que les désinscriptions, les adresses en erreur et les contacts inscrits directement
+// dans Mailchimp (formulaire) qui n'ont pas encore de fiche.
 // - Toutes les heures (pg_cron) et au bouton « Synchroniser » ; synchro complète par étapes ({ complet: true, offset }) :
 //   chaque appel traite une page de contacts et renvoie { suite } tant qu'il en reste (limite de calcul des fonctions).
-// - Mailchimp → app : coordonnées, statut (Newsletter, « Désabonné », « Email invalide »), balises, groupes cochés (groupesMc).
-//   Les groupes de l'audience (catégories et options) sont listés dans reglages/mailchimp_sync.
+// - Mailchimp → app : désabonné / adresse en erreur (Newsletter décochée, balise « Désabonné » ou « Email invalide ») ;
+//   contact inconnu du CRM : fiche créée. Les groupes de l'audience sont listés dans reglages/mailchimp_sync.
 // - App → Mailchimp, seulement avec le consentement (pas d'opposition, accord en Caisse centrale, jamais un désabonné) :
 //   · clients des ventes : ajoutés au sous-groupe de la vente (réglé sur la vente, sinon deviné d'après son nom), avec
 //     « Nom de la vente ou évènement » et « Date vente / événement » pour un nouveau contact ; à défaut de sous-groupe,
 //     la balise « Groupe : … » ;
-//   · groupes cochés à la main sur une fiche client (mcAEnvoyer) : recopiés tels quels dans Mailchimp.
+//   · fiches du CRM : toute fiche modifiée (saisie, fusion, import, vente) est renvoyée telle quelle à Mailchimp ;
+//     on le sait grâce à l'empreinte de ce qui a déjà été envoyé (docs mailchimp/empreintes). Une nouvelle fiche
+//     n'est inscrite que si sa case Newsletter est cochée (consentement) ; décocher la case désinscrit le contact.
 // Secrets : MAILCHIMP_API_KEY (Mailchimp → Profil → Extras → Clés API, de la forme xxxxxxxx-us8) ;
 //           MAILCHIMP_LIST_ID facultatif (sinon la première audience du compte).
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -105,7 +109,17 @@ Deno.serve(async (req) => {
       return m;
     };
 
-    // ---------- Mailchimp → app ----------
+    // empreintes de ce qui a été envoyé à Mailchimp, par fiche : { e: email, h: empreinte }
+    const { data: empDoc } = await db.from("docs").select("data").eq("collection", "mailchimp").eq("id", "empreintes").maybeSingle();
+    const emp: Record<string, { e: string; h: string }> = empDoc?.data?.f || {};
+    const premiereFois = !empDoc?.data?.init; // 1re fois : le CRM vient d'être aligné sur Mailchimp, on note seulement l'état de départ
+    const hacher = (t: string) => [...t].reduce((h, ch) => (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0, 7).toString(36) + t.length.toString(36);
+    const STATUTS = /^(désabonné|email invalide)$/i;
+    const empreinte = (d: any) => hacher(JSON.stringify([normEmail(d.email), d.prenom || "", d.nom || "", d.tel || "", d.adresse || "", d.cp || "", d.ville || "", d.pays || "", !!d.newsletter,
+      [...(d.groupesMc || [])].sort(), [...(d.tags || [])].filter((t: string) => !STATUTS.test(t)).sort(), (d.tags || []).some((t: string) => STATUTS.test(t))]));
+    const sauverEmpreintes = async (init = false) => { const { error } = await db.from("docs").upsert({ collection: "mailchimp", id: "empreintes", data: { f: emp, init: init || !premiereFois } }, { onConflict: "collection,id" }); if (error) throw error; };
+
+    // ---------- Mailchimp → app (désinscriptions, adresses en erreur, nouveaux inscrits) ----------
     const depuis = !complet && etat.dernier ? "&since_last_changed=" + encodeURIComponent(new Date(Date.parse(etat.dernier) - 3_600_000).toISOString()) : "";
     const champs = "members.email_address,members.status,members.merge_fields,members.tags,members.interests,total_items";
     let n = 0, nouveaux = 0, suite: number | null = null, total = 0;
@@ -119,24 +133,38 @@ Deno.serve(async (req) => {
       for (const mb of membres) {
         const email = normEmail(mb.email_address);
         const idEx = parEmail.get(email), ex = idEx ? existantes.get(idEx) : null;
-        const d = ex ? { ...ex } : { prenom: "", nom: "", email, tel: "", adresse: "", cp: "", ville: "", pays: "", tags: [], notes: "", sources: [], achats: [], newsletter: false };
+        const statut = mb.status === "unsubscribed" ? "Désabonné" : mb.status === "cleaned" ? "Email invalide" : "";
+        if (ex) {
+          // fiche existante : le CRM fait foi, seuls la désinscription et l'adresse en erreur remontent
+          const d = { ...ex };
+          const avant = JSON.stringify([d.newsletter, d.tags, d.sources]);
+          d.sources = [...new Set([...(d.sources || []), "Mailchimp"])];
+          if (statut) { d.newsletter = false; d.tags = [...new Set([...(d.tags || []).filter((t: string) => !STATUTS.test(t)), statut])]; }
+          chezMc.add(email);
+          if (JSON.stringify([d.newsletter, d.tags, d.sources]) === avant) continue;
+          d.maj = new Date().toISOString();
+          if (emp[idEx!]) emp[idEx!] = { e: email, h: empreinte(d) }; // déjà conforme à Mailchimp : rien à renvoyer
+          lot.push({ collection: "crm", id: idEx, data: d, updated_at: d.maj }); n++;
+          continue;
+        }
+        const d: any = { prenom: "", nom: "", email, tel: "", adresse: "", cp: "", ville: "", pays: "", tags: [], notes: "", sources: [], achats: [], newsletter: false };
         const mf = mb.merge_fields || {};
         const adr = typeof mf.ADDRESS === "object" && mf.ADDRESS ? mf.ADDRESS : {};
         const complete: Record<string, string> = { prenom: mf.FNAME, nom: mf.LNAME, tel: mf.PHONE, adresse: [adr.addr1, adr.addr2].filter(Boolean).join(", "), cp: adr.zip, ville: adr.city, pays: adr.country };
         for (const [k, val] of Object.entries(complete)) if (!d[k] && val) d[k] = String(val);
         d.sources = [...new Set([...(d.sources || []), "Mailchimp"])];
-        const statut = mb.status === "unsubscribed" ? "Désabonné" : mb.status === "cleaned" ? "Email invalide" : "";
         d.newsletter = mb.status === "subscribed";
         const tags = new Set((d.tags || []).filter((t: string) => t !== "Désabonné" && t !== "Email invalide"));
         (mb.tags || []).forEach((t: any) => t?.name && tags.add(t.name));
         if (statut) tags.add(statut);
         d.tags = [...tags];
-        // groupes cochés dans Mailchimp (sauf si une modification faite dans l'app attend d'y être envoyée)
-        if (!d.mcAEnvoyer) d.groupesMc = Object.entries(mb.interests || {}).filter(([, oui]) => oui).map(([id]) => nomInteret.get(id)).filter(Boolean);
+        // groupes cochés dans Mailchimp
+        d.groupesMc = Object.entries(mb.interests || {}).filter(([, oui]) => oui).map(([id]) => nomInteret.get(id)).filter(Boolean);
         d.maj = new Date().toISOString();
         const id = idEx || idCrm("e:" + email);
         if (!idEx) { nouveaux++; parEmail.set(email, id); }
         chezMc.add(email);
+        emp[id] = { e: email, h: empreinte(d) };
         lot.push({ collection: "crm", id, data: d, updated_at: d.maj });
         n++;
       }
@@ -147,6 +175,7 @@ Deno.serve(async (req) => {
       if ((page.members || []).length < PAGE) break;
     }
     if (suite !== null) {
+      await sauverEmpreintes();
       await marque({ encours: null, erreur: null, progression: `${Math.min(suite, total)} / ${total}` });
       return reponse({ ok: true, n, nouveaux, suite, total });
     }
@@ -221,33 +250,46 @@ Deno.serve(async (req) => {
       if (p.tags.size) await appel(`/lists/${liste}/members/${hash}/tags`, "POST", { tags: [...p.tags].map((name) => ({ name, status: "active" })) });
       envois[email] = sig; envoyes++;
     }
-    // groupes modifiés à la main sur une fiche client
-    let fichesEnvoyees = 0;
+    // fiches du CRM modifiées depuis le dernier envoi (le CRM fait foi)
+    let fichesEnvoyees = 0, fichesRestantes = 0;
     {
-      const { data: aEnvoyer, error } = await db.from("docs").select("id,data").eq("collection", "crm").eq("data->>mcAEnvoyer", "true").limit(60);
-      if (error) throw error;
-      for (const r of aEnvoyer || []) {
-        const d = { ...(r.data || {}) };
-        const email = normEmail(d.email);
-        if (emailOk(email)) {
-          const coches = new Set((d.groupesMc || []).map((g: string) => idInteret.get(g)).filter(Boolean));
-          const interests = Object.fromEntries([...nomInteret.keys()].map((id) => [id, coches.has(id)]));
-          const nouveau = !(d.sources || []).includes("Mailchimp");
-          // un nouveau contact n'est ajouté que s'il a donné son accord (case Newsletter cochée, pas désabonné)
-          if (!nouveau || (d.newsletter && !bloques.has(email) && !desabonnes.has(email))) {
-            const r2 = await appel(`/lists/${liste}/members/${await md5(email)}`, "PUT", { email_address: email, status_if_new: "subscribed", interests, ...(nouveau ? { merge_fields: { FNAME: d.prenom || "", LNAME: d.nom || "" } } : {}) });
-            if (!r2.ok) { echecs++; continue; }
-            if (nouveau) d.sources = [...new Set([...(d.sources || []), "Mailchimp"])];
-            fichesEnvoyees++;
-          }
-        }
-        delete d.mcAEnvoyer; d.maj = new Date().toISOString();
-        await db.from("docs").upsert({ collection: "crm", id: r.id, data: d, updated_at: d.maj }, { onConflict: "collection,id" });
+      const fiches = await lireCol("crm", "id,email:data->>email,prenom:data->>prenom,nom:data->>nom,tel:data->>tel,adresse:data->>adresse,cp:data->>cp,ville:data->>ville,pays:data->>pays,newsletter:data->newsletter,groupesMc:data->groupesMc,tags:data->tags,sources:data->sources");
+      for (const f of fiches) {
+        const email = normEmail(f.email), h = empreinte(f), deja = emp[f.id];
+        if (premiereFois || (deja && deja.h === h)) { emp[f.id] = { e: email, h }; continue; }
+        if (!emailOk(email)) { emp[f.id] = { e: email, h }; continue; }
+        if (envoyes + fichesEnvoyees >= MAX_ENVOIS) { fichesRestantes++; continue; }
+        const bloque = (f.tags || []).some((t: string) => STATUTS.test(t));
+        const ancien = deja?.e && deja.e !== email && chezMc.has(deja.e) ? deja.e : "";
+        const connu = chezMc.has(email) || !!ancien;
+        // nouveau contact : seulement avec son accord (case Newsletter cochée)
+        if (!connu && (!f.newsletter || bloque || desabonnes.has(email))) { emp[f.id] = { e: email, h }; continue; }
+        const merge: Record<string, unknown> = { FNAME: f.prenom || "", LNAME: f.nom || "" };
+        const complet_ = { ...merge, ...(f.tel ? { PHONE: f.tel } : {}), ...(f.adresse && f.ville && f.cp ? { ADDRESS: { addr1: f.adresse, city: f.ville, state: "", zip: f.cp, country: f.pays || "FR" } } : {}) };
+        const coches = new Set((f.groupesMc || []).map((g: string) => idInteret.get(g)).filter(Boolean));
+        const corpsMc: Record<string, unknown> = {
+          email_address: email, status_if_new: "subscribed",
+          interests: Object.fromEntries([...nomInteret.keys()].map((id) => [id, coches.has(id)])),
+          // case Newsletter : cochée = abonné, décochée = désabonné (sauf adresse en erreur, gérée par Mailchimp)
+          ...(connu && !bloque ? { status: f.newsletter ? "subscribed" : "unsubscribed" } : {}),
+        };
+        const cible = await md5(ancien || email); // email changé dans le CRM : on modifie le contact existant
+        let r = await appel(`/lists/${liste}/members/${cible}`, "PUT", { ...corpsMc, merge_fields: complet_ });
+        if (r.status === 400) r = await appel(`/lists/${liste}/members/${cible}`, "PUT", { ...corpsMc, merge_fields: merge }); // téléphone ou adresse refusés : on envoie l'essentiel
+        fichesEnvoyees++;
+        if (!r.ok) { echecs++; console.error("fiche", f.id, r.status, (await r.text()).slice(0, 300)); emp[f.id] = { e: email, h }; continue; }
+        await r.json().catch(() => null);
+        if (!connu) ajoutes++;
+        chezMc.add(email);
+        const tags = (f.tags || []).filter((t: string) => !STATUTS.test(t));
+        if (tags.length) await appel(`/lists/${liste}/members/${await md5(email)}/tags`, "POST", { tags: tags.map((name: string) => ({ name: String(name).slice(0, 100), status: "active" })) });
+        emp[f.id] = { e: email, h };
       }
     }
+    await sauverEmpreintes(true);
     await ecrireReglage("mailchimp_envois", { e: envois });
-    await marque({ dernier: debut.toISOString(), n, nouveaux, envoyes, ajoutes, echecs, restants, fichesEnvoyees, progression: null, encours: null, erreur: null });
-    return reponse({ ok: true, n, nouveaux, envoyes, ajoutes, echecs, restants, fichesEnvoyees });
+    await marque({ dernier: debut.toISOString(), n, nouveaux, envoyes, ajoutes, echecs, restants, fichesEnvoyees, fichesRestantes, progression: null, encours: null, erreur: null });
+    return reponse({ ok: true, n, nouveaux, envoyes, ajoutes, echecs, restants, fichesEnvoyees, fichesRestantes });
   } catch (e) {
     console.error(e);
     const msg = (e as Error).message || "La synchronisation a échoué";
