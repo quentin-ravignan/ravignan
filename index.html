@@ -220,6 +220,9 @@ h3.sub{margin:6px 0 0;font-size:12px;text-transform:uppercase;letter-spacing:.06
 .fm-ck{font-size:14px;display:flex;align-items:center;gap:6px}
 .mc-groupes{border:1px solid var(--line);border-radius:10px;padding:8px 12px 10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 16px}
 .mc-groupes legend{font-weight:700;font-size:14px;padding:0 4px}.mc-groupes>p{grid-column:1/-1;margin:0;font-size:12px}
+.adm-cat{border-top:1px solid var(--line);padding:10px 0 4px}.adm-cat>.row{align-items:center;flex-wrap:wrap;gap:6px}.adm-actions{margin-left:auto;gap:4px;display:flex;align-items:center}
+.adm-options{display:flex;flex-direction:column;gap:2px;margin:6px 0 0 4px}.adm-option{display:flex;align-items:center;gap:6px;font-size:14px;padding:3px 0;flex-wrap:wrap}.adm-option .adm-actions{gap:10px;font-size:13px}
+.adm-groupes.occupe{opacity:.55;pointer-events:none}
 .mc-cat{display:flex;flex-direction:column;gap:3px}.mc-cat-titre{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
 .hero{position:relative;border-radius:16px;overflow:hidden;min-height:200px;display:flex;align-items:flex-end;background:#2b1a0c}
 .hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;max-width:none}
@@ -1175,6 +1178,21 @@ function confirmer({titre,texte,bouton="Confirmer",danger=true,saisie=""}){
     oui.onclick=()=>{if(!oui.disabled)fin(true);};non.onclick=()=>fin(false);m.onclick=e=>{if(e.target===m)fin(false);};
     sh.appendChild(oui);sh.appendChild(non);document.body.appendChild(m);
     setTimeout(()=>(champ||non).focus(),50);
+  });
+}
+// petite fenêtre de saisie d'un nom (groupes Mailchimp)
+function demanderNom({titre,label,valeur="",bouton="Enregistrer"}){
+  return new Promise(ok=>{
+    qs("#confirm-modal")?.remove();
+    const m=el("div","modal");m.id="confirm-modal";m.setAttribute("role","dialog");m.setAttribute("aria-modal","true");
+    const sh=el("form","sheet");m.appendChild(sh);sh.appendChild(txt("h2","sheet-title",titre));
+    const f=el("div","field");const l=txt("label","",label);l.htmlFor="nom-saisie";f.appendChild(l);
+    const i=el("input");i.id="nom-saisie";i.autocomplete="off";i.maxLength=100;i.value=valeur;f.appendChild(i);sh.appendChild(f);
+    const oui=el("button","btn primary full",bouton);oui.type="submit";const non=el("button","btn ghost full","Annuler");non.type="button";
+    const fin=v=>{m.remove();document.removeEventListener("keydown",esc2);ok(v);};
+    const esc2=e=>{if(e.key==="Escape")fin(null);};document.addEventListener("keydown",esc2);
+    sh.onsubmit=e=>{e.preventDefault();const v=i.value.trim();if(v)fin(v);};non.onclick=()=>fin(null);m.onclick=e=>{if(e.target===m)fin(null);};
+    sh.appendChild(oui);sh.appendChild(non);document.body.appendChild(m);setTimeout(()=>{i.focus();i.select();},50);
   });
 }
 async function demanderCloture(v){
@@ -2692,7 +2710,7 @@ function renderAdmin(m){
 
   if(downloads&&t.length){const e=el("button","btn ghost full","Exporter toutes les ventes (CSV)");e.onclick=()=>exportGlobal(vs,t);m.appendChild(e);}
 
-  if(!vs.length){m.appendChild(el("div","empty","Aucun événement sur cette période."));renderAdminAcces(m,{});return;}
+  if(!vs.length){m.appendChild(el("div","empty","Aucun événement sur cette période."));renderAdminAcces(m,{});renderAdminGroupes(m);return;}
 
   // par vente
   const cv=el("div","card","<h2>Par événement</h2>");cv.id="adm-ventes";
@@ -2748,6 +2766,7 @@ function renderAdmin(m){
   }
   renderReglages(m);
   renderAdminAcces(m,venteParVendeur);
+  renderAdminGroupes(m);
 }
 
 async function exportGlobal(vs,t){
@@ -4362,6 +4381,45 @@ function definirMotDePasse(mb){
   m.appendChild(sh);m.onclick=e=>{if(e.target===m)m.remove();};document.body.appendChild(m);setTimeout(()=>i.focus(),50);
 }
 // vendeurs et accès : une seule liste (connexion + nom de vendeur), avec le chiffre d'affaires de chacun sur la période choisie
+// Administration : groupes et sous-groupes Mailchimp (le fichier clients fait foi, Mailchimp suit)
+function renderAdminGroupes(m){
+  const c=el("div","card adm-groupes");c.id="adm-groupes";m.appendChild(c);
+  const dessiner=()=>{c.innerHTML="";
+    const h=el("div","row");h.appendChild(txt("h2","","🏷️ Groupes Mailchimp"));
+    const ajout=el("button","btn ghost sm","+ Nouveau groupe");ajout.style.marginLeft="auto";ajout.onclick=async()=>{const nom=await demanderNom({titre:"Nouveau groupe",label:"Nom du groupe (ex : Pros - Export)",bouton:"Créer"});if(nom)agir({op:"ajouter-categorie",nom},"Groupe « "+nom+" » créé.");};h.appendChild(ajout);c.appendChild(h);
+    c.appendChild(txt("p","muted","Les groupes classent les contacts (procédure contacts). Ils se gèrent ici : Mailchimp suit tout de suite, et les fiches clients et les ventes sont mises à jour. Les cases se cochent sur chaque fiche client."));
+    const gs=mcSync.groupes||[];
+    if(!gs.length){c.appendChild(txt("p","muted","Aucun groupe pour l'instant : ils apparaissent après la première synchronisation Mailchimp."));return;}
+    gs.forEach(cat=>{const b=el("div","adm-cat");
+      const t=el("div","row");t.appendChild(txt("b","",cat.categorie));
+      const act=el("div","row adm-actions");
+      const bouton=(lab,titre,fn,danger)=>{const x=el("button","btn ghost sm",lab);x.title=titre;x.setAttribute("aria-label",titre);if(danger)x.style.color="var(--bad)";x.onclick=fn;act.appendChild(x);};
+      bouton("+ Sous-groupe","Ajouter un sous-groupe à "+cat.categorie,async()=>{const nom=await demanderNom({titre:"Nouveau sous-groupe",label:"Dans « "+cat.categorie+" »",bouton:"Créer"});if(nom)agir({op:"ajouter-option",categorie:cat.id,nom},"Sous-groupe « "+nom+" » créé.");});
+      bouton("✏️","Renommer le groupe "+cat.categorie,async()=>{const nom=await demanderNom({titre:"Renommer le groupe",label:"Nom du groupe",valeur:cat.categorie});if(nom&&nom!==cat.categorie)agir({op:"renommer-categorie",categorie:cat.id,nom},"Groupe renommé.");});
+      bouton("🗑️","Supprimer le groupe "+cat.categorie,async()=>{
+        if(!await confirmer({titre:"Supprimer le groupe « "+esc(cat.categorie)+" » ?",texte:"<p>Ses "+(cat.options||[]).length+" sous-groupes sont supprimés dans Mailchimp et retirés de toutes les fiches clients. Les contacts restent dans Mailchimp. On ne peut pas revenir en arrière.</p>",bouton:"Supprimer",saisie:"supprimer"}))return;
+        agir({op:"supprimer-categorie",categorie:cat.id},"Groupe supprimé.");},true);
+      t.appendChild(act);b.appendChild(t);
+      const ul=el("div","adm-options");
+      (cat.options||[]).forEach(o=>{const li=el("div","adm-option");li.appendChild(txt("span","",o.nom));li.appendChild(txt("span","muted"," · "+(o.n||0)+" abonné"+((o.n||0)>1?"s":"")));
+        const a2=el("span","adm-actions");
+        const b2=(lab,titre,fn,danger)=>{const x=el("button","link",lab);x.title=titre;x.setAttribute("aria-label",titre);if(danger)x.style.color="var(--bad)";x.onclick=fn;a2.appendChild(x);};
+        b2("Renommer","Renommer "+o.nom,async()=>{const nom=await demanderNom({titre:"Renommer le sous-groupe",label:"Nom du sous-groupe",valeur:o.nom});if(nom&&nom!==o.nom)agir({op:"renommer-option",categorie:cat.id,option:o.id,nom},"Sous-groupe renommé.");});
+        b2("Supprimer","Supprimer "+o.nom,async()=>{
+          if(!await confirmer({titre:"Supprimer « "+esc(o.nom)+" » ?",texte:"<p>Le sous-groupe est supprimé dans Mailchimp et retiré des fiches clients ("+(o.n||0)+" abonnés). Les contacts restent dans Mailchimp. On ne peut pas revenir en arrière.</p>",bouton:"Supprimer"}))return;
+          agir({op:"supprimer-option",categorie:cat.id,option:o.id},"Sous-groupe supprimé.");},true);
+        li.appendChild(a2);ul.appendChild(li);});
+      if(!(cat.options||[]).length)ul.appendChild(txt("p","muted","Aucun sous-groupe."));
+      b.appendChild(ul);c.appendChild(b);});
+  };
+  const agir=async(corps,ok)=>{c.classList.add("occupe");
+    try{const {data,error}=await sb.functions.invoke("mailchimp-sync",{body:{action:"groupes",...corps}});
+      let msg=data&&data.erreur;if(error&&!msg){try{msg=(await error.context.json()).erreur;}catch(_){msg=error.message;}}
+      if(msg)flash(msg);else{if(data.groupes)mcSync={...mcSync,groupes:data.groupes};flash(ok+(data.fiches?` ${data.fiches} fiche${data.fiches>1?"s":""} mise${data.fiches>1?"s":""} à jour.`:""),"ok");}}
+    catch(e){flash(e.message||String(e));}
+    finally{c.classList.remove("occupe");dessiner();}};
+  dessiner();
+}
 function renderAdminAcces(m,vend={}){
   const c=el("div","card adm-acces",`<h2>Vendeurs et accès</h2>
     <p class="muted">Chaque personne de la liste peut se connecter (Google si son adresse est Gmail, sinon email + mot de passe défini ici avec « 🔑 Mot de passe ») et vendre : son nom est proposé à la création d'un événement et à la caisse. Chiffre d'affaires sur la période choisie.</p>`);

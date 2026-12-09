@@ -67,10 +67,17 @@ Deno.serve(async (req) => {
 
     const corps = await req.json().catch(() => ({}));
     const complet = !!corps?.complet, offset0 = Math.max(0, Number(corps?.offset) || 0);
+    // gestion des groupes depuis l'Administration de l'app : réservée aux administrateurs
+    const action = corps?.action === "groupes" ? corps : null;
+    if (action) {
+      const moi = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") || "" } } });
+      const { data: admin } = await moi.rpc("est_admin");
+      if (admin !== true) return reponse({ erreur: "Réservé aux administrateurs." }, 403);
+    }
     const etat = await lireReglage("mailchimp_sync");
     const debut = new Date();
-    if (!offset0 && etat.encours && debut.getTime() - Date.parse(etat.encours) < 60_000) return reponse({ ok: true, n: 0, deja: true });
-    await marque({ encours: debut.toISOString(), erreur: null });
+    if (!action && !offset0 && etat.encours && debut.getTime() - Date.parse(etat.encours) < 60_000) return reponse({ ok: true, n: 0, deja: true });
+    if (!action) await marque({ encours: debut.toISOString(), erreur: null });
 
     let liste = Deno.env.get("MAILCHIMP_LIST_ID") || "";
     if (!liste) { const l = await lire("/lists?count=1&fields=lists.id,lists.name"); liste = l.lists?.[0]?.id || ""; }
@@ -79,6 +86,8 @@ Deno.serve(async (req) => {
     // groupes de l'audience (catégories et options)
     const groupes: { id: string; categorie: string; options: { id: string; nom: string; n: number }[] }[] = [];
     const nomInteret = new Map<string, string>(), idInteret = new Map<string, string>();
+    const chargerGroupes = async () => {
+    groupes.length = 0; nomInteret.clear(); idInteret.clear();
     const cats = await lire(`/lists/${liste}/interest-categories?count=100&fields=categories.id,categories.title`);
     for (const c of cats.categories || []) {
       const it = await lire(`/lists/${liste}/interest-categories/${c.id}/interests?count=100&fields=interests.id,interests.name,interests.subscriber_count`);
@@ -87,6 +96,8 @@ Deno.serve(async (req) => {
       groupes.push({ id: c.id, categorie: String(c.title || "").trim(), options });
     }
     await marque({ groupes });
+    };
+    await chargerGroupes();
 
     // index léger des fiches : email (et adresses rattachées) → id
     const parEmail = new Map<string, string>(), chezMc = new Set<string>();
@@ -118,6 +129,42 @@ Deno.serve(async (req) => {
     const empreinte = (d: any) => hacher(JSON.stringify([normEmail(d.email), d.prenom || "", d.nom || "", d.tel || "", d.adresse || "", d.cp || "", d.ville || "", d.pays || "", !!d.newsletter,
       [...(d.groupesMc || [])].sort(), [...(d.tags || [])].filter((t: string) => !STATUTS.test(t)).sort(), (d.tags || []).some((t: string) => STATUTS.test(t))]));
     const sauverEmpreintes = async (init = false) => { const { error } = await db.from("docs").upsert({ collection: "mailchimp", id: "empreintes", data: { f: emp, init: init || !premiereFois } }, { onConflict: "collection,id" }); if (error) throw error; };
+
+    // ---------- gestion des groupes (Administration) : Mailchimp suit, les fiches et les ventes aussi ----------
+    if (action) {
+      const op = String(action.op || ""), nom = String(action.nom || "").trim().slice(0, 100);
+      const cat = groupes.find((c) => c.id === action.categorie);
+      const opt = cat?.options.find((o) => o.id === action.option);
+      const base = `/lists/${liste}/interest-categories`;
+      const verifier = async (r: Response) => { if (r.ok || r.status === 204) return; const e = await r.json().catch(() => ({})); throw new Error("Mailchimp : " + (e.detail || e.title || r.status)); };
+      const doublon = (n: string) => groupes.some((c) => c.options.some((o) => normTxt(o.nom) === normTxt(n)));
+      // remplace (ou retire) un nom de groupe sur les fiches et les ventes, sans déclencher de renvoi inutile
+      const remplacer = async (ancien: string, nouveau: string | null) => {
+        const { data: fiches, error } = await db.from("docs").select("id,data").eq("collection", "crm").filter("data->groupesMc", "cs", JSON.stringify([ancien]));
+        if (error) throw error;
+        const lot = (fiches || []).map((r: any) => {
+          const d = { ...r.data }, enPhase = emp[r.id] && emp[r.id].h === empreinte(d);
+          d.groupesMc = [...new Set((d.groupesMc || []).map((g: string) => g === ancien ? nouveau : g).filter(Boolean))];
+          if (enPhase) emp[r.id] = { e: normEmail(d.email), h: empreinte(d) }; // Mailchimp fait déjà le changement de son côté
+          return { collection: "crm", id: r.id, data: d, updated_at: new Date().toISOString() };
+        });
+        for (let i = 0; i < lot.length; i += 200) { const { error: e2 } = await db.from("docs").upsert(lot.slice(i, i + 200), { onConflict: "collection,id" }); if (e2) throw e2; }
+        const { data: vs } = await db.from("docs").select("id,data").eq("collection", "ventes").eq("data->>mcGroupe", ancien);
+        for (const v of vs || []) { const d = { ...v.data }; if (nouveau) d.mcGroupe = nouveau; else delete d.mcGroupe; await db.from("docs").update({ data: d }).eq("collection", "ventes").eq("id", v.id); }
+        await sauverEmpreintes();
+        return lot.length;
+      };
+      let fiches = 0;
+      if (op === "ajouter-categorie") { if (!nom) throw new Error("Nom manquant."); await verifier(await appel(base, "POST", { title: nom, type: "hidden" })); }
+      else if (op === "renommer-categorie") { if (!cat || !nom) throw new Error("Groupe introuvable."); await verifier(await appel(`${base}/${cat.id}`, "PATCH", { title: nom, type: "hidden" })); }
+      else if (op === "supprimer-categorie") { if (!cat) throw new Error("Groupe introuvable."); await verifier(await appel(`${base}/${cat.id}`, "DELETE")); for (const o of cat.options) fiches += await remplacer(o.nom, null); }
+      else if (op === "ajouter-option") { if (!cat || !nom) throw new Error("Groupe ou nom manquant."); if (doublon(nom)) throw new Error("Ce sous-groupe existe déjà."); await verifier(await appel(`${base}/${cat.id}/interests`, "POST", { name: nom })); }
+      else if (op === "renommer-option") { if (!opt || !nom) throw new Error("Sous-groupe introuvable."); if (normTxt(nom) !== normTxt(opt.nom) && doublon(nom)) throw new Error("Ce sous-groupe existe déjà."); await verifier(await appel(`${base}/${cat!.id}/interests/${opt.id}`, "PATCH", { name: nom })); fiches = await remplacer(opt.nom, nom); }
+      else if (op === "supprimer-option") { if (!opt) throw new Error("Sous-groupe introuvable."); await verifier(await appel(`${base}/${cat!.id}/interests/${opt.id}`, "DELETE")); fiches = await remplacer(opt.nom, null); }
+      else throw new Error("Action inconnue.");
+      await chargerGroupes();
+      return reponse({ ok: true, groupes, fiches });
+    }
 
     // ---------- Mailchimp → app (désinscriptions, adresses en erreur, nouveaux inscrits) ----------
     const depuis = !complet && etat.dernier ? "&since_last_changed=" + encodeURIComponent(new Date(Date.parse(etat.dernier) - 3_600_000).toISOString()) : "";
