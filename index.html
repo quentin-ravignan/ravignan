@@ -342,6 +342,7 @@ details.mill-d p{margin:6px 0 0;line-height:1.5}
 .btn-virement{background:var(--warn-soft);color:var(--warn);border:1px solid var(--warn);border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .actions-virement{flex-wrap:wrap}.actions-virement>button{white-space:nowrap}
 .btn-virement:hover{background:var(--warn);color:var(--surface)}
+.btn-virement:disabled,.btn-virement:disabled:hover{background:var(--sunk);color:var(--muted);border-color:var(--line);opacity:.7;cursor:not-allowed}
 .btn-virement.recu{background:var(--ok-soft);color:var(--ok);border-color:var(--ok)}
 .btn-virement.recu:hover{background:var(--ok);color:var(--surface)}
 .adm-nav{position:sticky;top:0;z-index:5;display:flex;gap:6px;flex-wrap:wrap;padding:8px 0;background:var(--bg);margin-bottom:6px;border-bottom:1px solid var(--line)}
@@ -1796,10 +1797,14 @@ function carteTx(x,t,inclus){
       const ko=el("button","link","❌ Pas payé");ko.style.color="var(--bad)";ko.onclick=()=>paiementNonAbouti(x);act.appendChild(ko);}
     else if(x.paiement==="Caisse centrale")c.appendChild(txt("p","muted","🏛️ Caisse centrale : l'organisateur encaisse, pas de facture du domaine."));
     else if(!estGratuit(x.paiement)){
-      if(virementAttendu(x)){c.classList.add("tx-attente");c.appendChild(txt("p","envoi-etat ko","🏦 Virement à recevoir : la facture envoyée indique le RIB du domaine."));
+      // vente annulée : le bouton reste visible mais grisé, on ne peut plus changer l'état du virement
+      if(x.paiement==="Virement"&&x.type!=="avoir"&&x.annuleePar){
+        if(x.virementRecu)c.appendChild(txt("p","envoi-etat ok",`🏦 Virement reçu le ${new Date(x.virementRecu).toLocaleDateString("fr-FR")}`));
+        if(canWrite){const vr=el("button","btn-virement",x.virementRecu?"✅ Virement reçu":"Virement non reçu");vr.disabled=true;vr.title="Vente annulée";act.appendChild(vr);}}
+      else if(virementAttendu(x)){c.classList.add("tx-attente");c.appendChild(txt("p","envoi-etat ko","🏦 Virement à recevoir : la facture envoyée indique le RIB du domaine."));
         if(canWrite){const vr=el("button","btn-virement","Virement non reçu (valider)");vr.onclick=()=>virementRecu(x);act.appendChild(vr);}}
       else if(x.paiement==="Virement"&&x.virementRecu){c.appendChild(txt("p","envoi-etat ok",`🏦 Virement reçu le ${new Date(x.virementRecu).toLocaleDateString("fr-FR")}`));
-        if(canWrite&&x.type!=="avoir"&&!x.annuleePar){const vr=el("button","btn-virement recu","✅ Virement reçu");vr.title="Cliquer pour revenir à « Virement non reçu »";vr.onclick=()=>virementNonRecu(x);act.appendChild(vr);}}
+        if(canWrite&&x.type!=="avoir"){const vr=el("button","btn-virement recu","✅ Virement reçu");vr.title="Cliquer pour revenir à « Virement non reçu »";vr.onclick=()=>virementNonRecu(x);act.appendChild(vr);}}
       const fb=el("button","link",x.facture?"🧾 "+doc+" "+esc(x.facture):"🧾 "+doc);fb.onclick=()=>ouvrirFacture(x.id);act.appendChild(fb);
       const env=x.facture_envois||[],der=env[env.length-1];
       const rl=el("button","link",env.length?"🔁 Renvoyer":"📧 Envoyer");rl.title=env.length?"Renvoyer la "+doc.toLowerCase()+" par email":"Envoyer la "+doc.toLowerCase()+" par email";
