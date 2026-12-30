@@ -56,11 +56,11 @@ const MODERATION="L'abus d'alcool est dangereux pour la santé, à consommer ave
 /* ---------- les 5 véhicules (4 au départ de chaque course) ---------- */
 // vmax en m/s ; acc : reprise ; tour : maniabilité (rad/s) ; herbe : part de vitesse gardée hors piste ; poids : pour les chocs
 const VEHICULES=[
-  {id:"skate",nom:"Le skate",ico:"🛹",couleur:"#c0392b",vmax:18.6,acc:9,tour:2.5,herbe:.5,poids:.8,phrase:"Très maniable, mais il déteste l'herbe.",notes:[3,4,5,1]},
-  {id:"velo",nom:"Le vélo",ico:"🚲",couleur:"#2f6fb0",vmax:19.4,acc:7,tour:2.15,herbe:.58,poids:.8,phrase:"Le plus rapide une fois lancé.",notes:[5,3,3,2]},
-  {id:"tracteur",nom:"Le tracteur",ico:"🚜",couleur:"#3f8f4a",vmax:18.3,acc:6,tour:2.05,herbe:.95,poids:3,phrase:"Lent à lancer, mais il passe partout et pousse tout le monde.",notes:[2,2,3,5]},
   {id:"sanglier",nom:"Le sanglier",ico:"🐗",couleur:"#8a5a34",vmax:18.8,acc:12,tour:2.1,herbe:.8,poids:1.6,phrase:"Départ foudroyant, à l'aise dans l'herbe.",notes:[4,5,3,4]},
   {id:"chevreuil",nom:"Le chevreuil",ico:"🦌",couleur:"#e0a030",vmax:18.9,acc:10,tour:2.3,herbe:.72,poids:.9,phrase:"Vif et agile, il bondit d'un virage à l'autre.",notes:[4,4,4,3]},
+  {id:"skate",nom:"Le skate",ico:"🛹",couleur:"#c0392b",vmax:18.6,acc:9,tour:2.5,herbe:.5,poids:.8,phrase:"Très maniable, mais il déteste l'herbe.",notes:[3,4,5,1]},
+  {id:"tracteur",nom:"Le tracteur",ico:"🚜",couleur:"#3f8f4a",vmax:18.3,acc:6,tour:2.05,herbe:.95,poids:3,phrase:"Lent à lancer, mais il passe partout et pousse tout le monde.",notes:[2,2,3,5]},
+  {id:"velo",nom:"Le vélo",ico:"🚲",couleur:"#2f6fb0",vmax:19.4,acc:7,tour:2.15,herbe:.58,poids:.8,phrase:"Le plus rapide une fois lancé.",notes:[5,3,3,2]},
 ];
 const NOTES=["Vitesse","Reprise","Maniabilité","Tout-terrain"];
 
