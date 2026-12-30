@@ -2621,6 +2621,17 @@ async function submitTx(){
 
 /* ---------- export Excel : un onglet « Détail » (une ligne par produit vendu) et un onglet « Récap » ---------- */
 const XLSX_SRC="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
+// quantités vendues qui ne sortent pas du stock : à livrer (vente « À livrer » ou bouteilles en commande) et saisies hors catalogue ;
+// une saisie hors catalogue de même nom et format qu'un produit de l'événement est rattachée à ce produit
+function horsStockParProduit(v){
+  const cle=x=>[x.nom,x.format].filter(Boolean).join(" "),parRef={},libres={};
+  txsOf(v.id).forEach(t=>(t.lignes||[]).forEach(l=>{
+    const livrer=horsStockDe(t)||!!l.commande,ref=v.refs.find(r=>r.id===l.refId);if(ref&&!livrer)return; // déjà dans « Vendu »
+    const r=ref||v.refs.find(r=>cle(r)===cle(l));if(!r&&!l.libre)return;
+    const h=r?(parRef[r.id]=parRef[r.id]||{livrer:0,libre:0}):(libres[cle(l)]=libres[cle(l)]||{nom:l.nom,format:l.format||"",livrer:0,libre:0});
+    h[livrer?"livrer":"libre"]+=l.qte||0;}));
+  return {parRef,libres};
+}
 async function exportCSV(v){
   try{if(!window.XLSX)await chargerScript(XLSX_SRC);}catch(e){return flash("L'export Excel n'a pas pu se charger. Vérifiez la connexion.");}
   const t=txsOf(v.id),ht=n=>Math.round(n/(1+TVA)*100)/100,r2=n=>Math.round((Number(n)||0)*100)/100;
@@ -2647,12 +2658,15 @@ async function exportCSV(v){
   recap.push([],["Par produit","Bouteilles","Montant TTC","Offertes"]);
   const parP={};t.forEach(x=>(x.lignes||[]).forEach(l=>{const k=[l.nom,l.format].filter(Boolean).join(" ");parP[k]=parP[k]||[0,0,0];parP[k][0]+=l.qte;parP[k][1]+=enAttente(x)?0:l.qte*l.prix;if(l.offert)parP[k][2]+=l.qte;}));
   Object.entries(parP).sort((a,b)=>b[1][1]-a[1][1]).forEach(([k,[q,s,o]])=>recap.push([k,q,r2(s),o||""]));
-  recap.push([],["Stock","Format","Emporté","Vendu","Dégustation","Restant"]);
-  v.refs.forEach(r=>{const vd=venduDe(v.id,r.id),dg=degusteDe(r);recap.push([r.nom,r.format,r.stock||"sans limite",vd,dg||"",r.stock?r.stock-vd-dg:""]);});
+  // « Vendu » = sorti du stock ; « À livrer » et « Hors catalogue » complètent, pour retrouver le total de « Par produit »
+  recap.push([],["Stock","Format","Emporté","Vendu","À livrer","Hors catalogue","Dégustation","Restant"]);
+  const {parRef,libres}=horsStockParProduit(v);
+  v.refs.forEach(r=>{const vd=venduDe(v.id,r.id),dg=degusteDe(r),h=parRef[r.id]||{};recap.push([r.nom,r.format,r.stock||"sans limite",vd,h.livrer||"",h.libre||"",dg||"",r.stock?r.stock-vd-dg:""]);});
+  Object.values(libres).forEach(h=>recap.push([h.nom,h.format,"","",h.livrer||"",h.libre||"","",""]));
   const wb=XLSX.utils.book_new();
   const wsD=XLSX.utils.json_to_sheet(detail.length?detail:[{"Date":"Aucune vente"}]);
   wsD["!cols"]=Object.keys(detail[0]||{Date:1}).map(k=>({wch:Math.max(10,Math.min(32,k.length+4))}));wsD["!autofilter"]={ref:wsD["!ref"]};
-  const wsR=XLSX.utils.aoa_to_sheet(recap);wsR["!cols"]=[{wch:30},{wch:14},{wch:14},{wch:12},{wch:12},{wch:10}];
+  const wsR=XLSX.utils.aoa_to_sheet(recap);wsR["!cols"]=[{wch:30},{wch:14},{wch:14},{wch:12},{wch:12},{wch:14},{wch:12},{wch:10}];
   XLSX.utils.book_append_sheet(wb,wsR,"Récap");XLSX.utils.book_append_sheet(wb,wsD,"Détail");
   XLSX.writeFile(wb,"ravignan-"+v.nom.replace(/[^\p{L}\p{N}]+/gu,"-")+".xlsx");
   flash("Fichier Excel exporté : onglets Récap et Détail.","ok");
