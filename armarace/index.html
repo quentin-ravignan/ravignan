@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<base href="/">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ArmaRace · Château de Ravignan</title>
+<meta name="description" content="La course autour du Château de Ravignan, en solo ou en ligne à 4.">
+<meta name="theme-color" content="#1e120d">
+<meta name="robots" content="noindex">
+<meta property="og:title" content="ArmaRace">
+<meta property="og:description" content="La course autour du Château de Ravignan, en solo ou en ligne à 4.">
+<link rel="icon" type="image/jpeg" href="/images/blason.jpg">
+<link rel="apple-touch-icon" href="/images/blason.jpg">
+<style>
+:root{--surface:#fff;--fg:#1e1513;--muted:#7b6b66;--accent:#5a2f28;--accent-ink:#4a2520;--on-accent:#fff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
+html,body{height:100%;margin:0;background:#1e120d;overflow:hidden;overscroll-behavior:none}
+body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--fg)}
+p{margin:0}button,input{font-family:inherit;color:inherit}
+button:focus-visible,input:focus-visible{outline:2px solid #f5c560;outline-offset:2px}
+.skate{position:fixed;top:env(safe-area-inset-top,0px);right:env(safe-area-inset-right,0px);bottom:env(safe-area-inset-bottom,0px);left:env(safe-area-inset-left,0px);overflow:hidden;background:#1e120d;touch-action:none;user-select:none;-webkit-user-select:none}
+.skate canvas{display:block;width:100%!important;height:100%!important}
+.p3-msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;text-align:center;color:#f2d9a0;font-weight:700}
+.btn{border:none;border-radius:12px;font-weight:700;cursor:pointer;font-size:15px;padding:12px 16px}
+.btn.primary{background:var(--accent);color:var(--on-accent)}.btn.ghost{background:#f6efed;color:var(--accent-ink)}
+</style>
+</head>
+<body>
+<!-- ArmaRace seul, sans connexion à l'app de caisse : mêmes fichiers que la page « skate » de l'app -->
+<main class="skate" id="jeu"><p class="p3-msg" id="attente">Chargement du jeu…</p></main>
+<noscript>Ce jeu a besoin de JavaScript.</noscript>
+<script>
+(function(){
+  var box=document.getElementById("jeu");
+  function charger(src){return new Promise(function(ok,ko){var s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=function(){ko(new Error(src));};document.head.appendChild(s);});}
+  function dire(t){box.innerHTML="";var p=document.createElement("p");p.className="p3-msg";p.textContent=t;box.appendChild(p);}
+  charger("https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js")
+    .then(function(){return charger("/decor3d.js?v=1");}).then(function(){return charger("/skate.js?v=3");})
+    .then(function(){return window.lancerSkate(box).catch(function(e){console.error(e);dire("Le jeu n'est pas disponible sur cet appareil.");});})
+    .catch(function(){dire("Impossible de charger le jeu. Vérifie ta connexion, puis recharge la page.");});
+})();
+</script>
+</body>
+</html>
