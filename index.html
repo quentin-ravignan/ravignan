@@ -578,6 +578,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .tbl tr.click:hover td{background:var(--sunk)}
 .hbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:13px}
 .hbar .bar{grid-column:1/-1}
+.recap-titre{font-size:15px;margin:6px 0 0}.recap-ligne{gap:5px 10px;padding-bottom:10px;border-bottom:1px solid var(--line)}.recap-nom{font-size:14px;font-weight:600;min-width:0}.recap-nom .muted{font-weight:400}.recap-autre{font-size:13px}.recap-total{font-size:15px;color:var(--accent-ink)}
 .email-row{display:flex;align-items:center;gap:8px;font-size:14px;overflow-wrap:anywhere}
 .confirm{display:flex;flex-direction:column;gap:8px;background:var(--bad-soft);border-radius:12px;padding:12px}
 @media (prefers-reduced-motion:no-preference){.btn,.chip,.pmt,.prod-row{transition:background-color .15s,border-color .15s}}
@@ -1601,10 +1602,10 @@ function renderVente(m){
     const l=el("button","link","Clôturer l'événement");l.onclick=()=>demanderCloture(v);m.appendChild(l);
   }
   const tabs=el("div","tabs");
-  const tv=el("button",tab==="tx"?"active":"","Ventes"),ts=el("button",tab==="stock"?"active":"","Stocks"),tvd=el("button",tab==="vendeurs"?"active":"","Vendeurs");
-  tv.onclick=()=>{tab="tx";render();};ts.onclick=()=>{tab="stock";render();};tvd.onclick=()=>{tab="vendeurs";render();};
-  tabs.appendChild(tv);tabs.appendChild(ts);tabs.appendChild(tvd);m.appendChild(tabs);
-  if(tab==="tx")renderTxList(m,t);else if(tab==="vendeurs")renderParVendeur(m,t);else{renderStock(m,v);renderJournalStock(m,v);} // journal du stock : onglet Stocks seulement
+  const tv=el("button",tab==="tx"?"active":"","Ventes"),ts=el("button",tab==="stock"?"active":"","Stocks"),td=el("button",tab==="details"?"active":"","Détails");
+  tv.onclick=()=>{tab="tx";render();};ts.onclick=()=>{tab="stock";render();};td.onclick=()=>{tab="details";render();};
+  tabs.appendChild(tv);tabs.appendChild(ts);tabs.appendChild(td);m.appendChild(tabs);
+  if(tab==="tx")renderTxList(m,t);else if(tab==="details"){renderRecap(m,v,t);renderParVendeur(m,t);}else{renderStock(m,v);renderJournalStock(m,v);} // journal du stock : onglet Stocks seulement
   if(downloads&&isAdmin()){const e=el("button","btn ghost full","📊 Exporter en Excel (récap + détail) 🔑");e.onclick=()=>exportCSV(v);m.appendChild(e);}
   // suppression : libre tant qu'aucune transaction n'est saisie, réservée aux administrateurs ensuite
   if(v.permanente){}
@@ -1648,9 +1649,50 @@ async function supprimerVente(vid){
     busy=false;go("home");flash("Événement supprimé.","ok");
   }catch(e){busy=false;flash(dbMessage(e));render();}
 }
+// récap de l'événement, produit par produit : bouteilles vendues, chiffre d'affaires, reste en stock.
+// Toutes les ventes comptent (à livrer, en commande, hors catalogue) ; le détail dit ce qui n'est pas sorti du stock.
+let recapTri="ca";
+function recapProduits(v,t){
+  const par=new Map(),refs=v.refs||[];
+  const ligne=(nom,format)=>{const k=normTxt([nom,format].filter(Boolean).join(" "));
+    if(!par.has(k))par.set(k,{nom,format:format||"",qte:0,ca:0,livrer:0,libre:0,offert:0,attente:0,stock:null,reste:null});return par.get(k);};
+  refs.forEach(r=>{const p=ligne(r.nom,r.format);if(r.stock){p.stock=(p.stock||0)+r.stock;p.reste=(p.reste||0)+resteDispo(v,r);}});
+  t.filter(x=>x.statut!=="annulee").forEach(x=>{const hors=horsStockDe(x),att=enAttente(x),gratuit=estGratuit(x.paiement);
+    (x.lignes||[]).forEach(l=>{const r=refs.find(z=>z.id===l.refId),p=ligne(r?r.nom:l.nom,r?r.format:l.format),q=l.qte||0;
+      p.qte+=q;if(!att)p.ca+=q*(l.prix||0);
+      if(hors||l.commande)p.livrer+=q;else if(l.libre)p.libre+=q;
+      if(l.offert||gratuit)p.offert+=q;if(att)p.attente+=q;});});
+  return [...par.values()];
+}
+function renderRecap(m,v,t){
+  const tous=recapProduits(v,t),vendus=tous.filter(p=>p.qte||Math.abs(p.ca)>.004),sans=tous.filter(p=>!vendus.includes(p));
+  if(!vendus.length){m.appendChild(el("div","empty","Aucune vente enregistrée pour l'instant : le détail par produit et par vendeur s'affichera ici."));return;}
+  const val=p=>recapTri==="ca"?p.ca:p.qte,tri=(a,b)=>val(b)-val(a)||b.qte-a.qte||b.ca-a.ca;
+  vendus.sort(tri);
+  const caP=vendus.reduce((s,p)=>s+p.ca,0),qteP=vendus.reduce((s,p)=>s+p.qte,0),max=Math.max(...vendus.map(val),0)||1;
+  const c=el("div","card recap");
+  const tete=el("div","row",`<h2>Produit par produit</h2>`),choix=el("div","chips");
+  [["ca","Montant"],["qte","Quantité"]].forEach(([k,lab])=>{const b=el("button","chip"+(recapTri===k?" sel":""),lab);b.type="button";b.setAttribute("aria-pressed",String(recapTri===k));b.title="Trier par "+lab.toLowerCase();
+    b.onclick=()=>{recapTri=k;render();};choix.appendChild(b);});
+  tete.appendChild(choix);c.appendChild(tete);
+  const s=(n,mot)=>`${n} ${mot}${Math.abs(n)>1?"s":""}`;
+  vendus.forEach(p=>{
+    const det=[p.livrer?p.livrer+" à livrer":"",p.libre?p.libre+" hors catalogue":"",p.offert?s(p.offert,"offert"):"",p.attente?p.attente+" en attente de paiement":""].filter(Boolean);
+    const etat=p.reste===null?"":p.reste<0?`<span style="color:var(--bad)">${p.reste} (à découvert)</span>`:p.reste===0?'<span style="color:var(--bad)">Rupture</span>':`<span${p.reste<=2?' style="color:var(--warn)"':""}>reste ${p.reste} / ${p.stock}</span>`;
+    c.appendChild(el("div","hbar recap-ligne",`<span class="recap-nom">${esc(p.nom)} <span class="muted">${esc(p.format)}</span></span><b class="num">${fmt(p.ca)}</b>
+      <div class="bar"><i style="width:${Math.max(0,val(p))/max*100}%;background:var(--accent)"></i></div>
+      <span class="num">${s(p.qte,"vendu")}${det.length?` <span class="muted">dont ${det.join(", ")}</span>`:""}</span><span class="num muted">${etat}</span>`));});
+  // le chiffre d'affaires peut différer de la somme des produits (site web : port, codes de remise, remboursements)
+  const ecart=t.reduce((a,x)=>a+montant(x),0)-caP;
+  if(Math.abs(ecart)>.004)c.appendChild(el("div","row recap-autre muted num",`<span>Port, remises et remboursements</span><span>${fmt(ecart)}</span>`));
+  c.appendChild(el("div","row recap-total num",`<b>Total · ${s(qteP,"article")}</b><b>${fmt(caP+ecart)}</b>`));
+  m.appendChild(c);
+  if(sans.length)m.appendChild(el("div","card recap-sans",`<h2>Pas encore vendus</h2><p class="muted num">${sans.map(p=>esc([p.nom,p.format].filter(Boolean).join(" "))+(p.reste!==null?" ("+p.reste+")":"")).join(" · ")}</p>`));
+}
 // suivi des caissiers : ce que chacun a encaissé, par moyen de paiement
 function renderParVendeur(m,t){
-  if(!t.length){m.appendChild(el("div","empty","Aucune vente enregistrée pour l'instant : le total par vendeur s'affichera ici."));return;}
+  if(!t.length)return; // l'onglet Détails l'annonce déjà
+  m.appendChild(el("h2","recap-titre","Par vendeur"));
   const parV={};t.forEach(x=>{const k=x.vendeurPrenom||"Non renseigné";(parV[k]=parV[k]||[]).push(x);});
   Object.entries(parV).sort((a,b)=>b[1].reduce((s,x)=>s+montant(x),0)-a[1].reduce((s,x)=>s+montant(x),0)).forEach(([nom,l])=>{
     const tot=l.reduce((s,x)=>s+montant(x),0),art=l.reduce((s,x)=>s+(x.lignes||[]).reduce((a,y)=>a+y.qte,0),0);
@@ -4562,7 +4604,7 @@ async function iaRepondre(question){
   }
   // vendeurs : pas de classement, seulement où trouver le total de chacun
   if(a("vendeur","qui a vendu","qui a le plus","meilleur vendeur","classement")){
-    return "Je ne fais pas de classement des vendeurs. Le total encaissé par chacun se trouve dans l'onglet Vendeurs de l'événement.";
+    return "Je ne fais pas de classement des vendeurs. Le total encaissé par chacun se trouve dans l'onglet Détails de l'événement.";
   }
   // client
   if(a("client","achete","a pris","dernier achat","commande")){
