@@ -36,7 +36,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #f5c560;outline-offse
   function charger(src){return new Promise(function(ok,ko){var s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=function(){ko(new Error(src));};document.head.appendChild(s);});}
   function dire(t){box.innerHTML="";var p=document.createElement("p");p.className="p3-msg";p.textContent=t;box.appendChild(p);}
   charger("https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js")
-    .then(function(){return charger("/decor3d.js?v=1");}).then(function(){return charger("/skate.js?v=4");})
+    .then(function(){return charger("/decor3d.js?v=1");}).then(function(){return charger("/skate.js?v=5");})
     .then(function(){return window.lancerSkate(box).catch(function(e){console.error(e);dire("Le jeu n'est pas disponible sur cet appareil.");});})
     .catch(function(){dire("Impossible de charger le jeu. Vérifie ta connexion, puis recharge la page.");});
 })();
