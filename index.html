@@ -1582,7 +1582,7 @@ function renderVente(m){
   const att=t.filter(enAttente);
   {const an=t.filter(x=>x.anonyme&&x.type!=="avoir");if(an.length)m.appendChild(el("p","muted num",`👤 ${an.length} client${an.length>1?"s":""} anonyme${an.length>1?"s":""} : ${fmt(an.reduce((s,x)=>s+montant(x),0))}`));}
   {const cmd=t.filter(x=>(x.lignes||[]).some(l=>l.commande)&&!x.livree);if(cmd.length)m.appendChild(el("p","attente-note num",`📦 ${cmd.length} commande${cmd.length>1?"s":""} à livrer`));}
-  {const vir=t.filter(virementAttendu);if(vir.length)m.appendChild(el("p","attente-note num",`🏦 ${vir.length} virement${vir.length>1?"s":""} à recevoir : ${fmt(vir.reduce((s,x)=>s+(x.total||0),0))}`));}
+  {const vir=t.filter(x=>virementAttendu(x)&&!x.annuleePar);if(vir.length)m.appendChild(el("p","attente-note num",`🏦 ${vir.length} virement${vir.length>1?"s":""} à recevoir : ${fmt(vir.reduce((s,x)=>s+(x.total||0),0))}`));}
   if(att.length)m.appendChild(el("p","attente-note num",`⏳ ${att.length} paiement${att.length>1?"s":""} par carte en attente : ${fmt(att.reduce((s,x)=>s+(x.total||0),0))}, non compté${att.length>1?"s":""} dans le chiffre d'affaires`));
   if(parP.length)m.appendChild(el("p","muted num",parP.map(([l,s])=>`${l} ${fmt(s)}`).join(" · ")));
   const offerts=t.filter(x=>estGratuit(x.paiement));
