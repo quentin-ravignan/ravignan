@@ -1,5 +1,5 @@
 // ArmaRace : jeu de course 3D éducatif (three.js r128) autour du modèle du Plan du Château.
-// On choisit son véhicule dans le chai (skate, vélo, tracteur ou sanglier), puis course à 4 en 3 tours :
+// On choisit son véhicule dans le chai (skate, vélo, tracteur, sanglier ou chevreuil), puis course à 4 en 3 tours :
 // allée d'honneur, traversée du château, saut du ravin, saut de la piscine, vignes. Chaque bouteille d'armagnac donne un boost,
 // et le jeu raconte l'armagnac : anecdotes pendant la course, panneaux au bord de la piste, question à l'arrivée.
 // Chargé à la demande par l'app (page « skate ») : window.lancerSkate(boite) → promesse.
@@ -52,13 +52,14 @@ const FAITS_LIEUX=[[.045,"Tu traverses le château : ce manoir Louis XIII date d
 const PANNEAUX=[[.165,"1310","Les « 40 vertus » de l'eau ardente"],[.24,"1 seule","distillation, la tradition armagnacaise"],[.385,"5 L → 1 L","5 litres de vin, 1 litre d'eau-de-vie"],[.47,"3 terroirs","Bas-Armagnac, Ténarèze, Haut-Armagnac"],[.575,"20 %","La part des anges, en dix ans de fût"],[.68,"1936","Appellation d'origine contrôlée"],[.79,"10 ans","de fût au moins pour un XO"],[.935,"1732","Les premiers livres de comptes conservés"]];
 const MODERATION="L'abus d'alcool est dangereux pour la santé, à consommer avec modération. Et dans la vraie vie, boire ou conduire, il faut choisir.";
 
-/* ---------- les 4 véhicules ---------- */
+/* ---------- les 5 véhicules (4 au départ de chaque course) ---------- */
 // vmax en m/s ; acc : reprise ; tour : maniabilité (rad/s) ; herbe : part de vitesse gardée hors piste ; poids : pour les chocs
 const VEHICULES=[
   {id:"skate",nom:"Le skate",ico:"🛹",couleur:"#c0392b",vmax:18.6,acc:9,tour:2.5,herbe:.5,poids:.8,phrase:"Très maniable, mais il déteste l'herbe.",notes:[3,4,5,1]},
   {id:"velo",nom:"Le vélo",ico:"🚲",couleur:"#2f6fb0",vmax:19.4,acc:7,tour:2.15,herbe:.58,poids:.8,phrase:"Le plus rapide une fois lancé.",notes:[5,3,3,2]},
   {id:"tracteur",nom:"Le tracteur",ico:"🚜",couleur:"#3f8f4a",vmax:18.3,acc:6,tour:2.05,herbe:.95,poids:3,phrase:"Lent à lancer, mais il passe partout et pousse tout le monde.",notes:[2,2,3,5]},
   {id:"sanglier",nom:"Le sanglier",ico:"🐗",couleur:"#8a5a34",vmax:18.8,acc:12,tour:2.1,herbe:.8,poids:1.6,phrase:"Départ foudroyant, à l'aise dans l'herbe.",notes:[4,5,3,4]},
+  {id:"chevreuil",nom:"Le chevreuil",ico:"🦌",couleur:"#e0a030",vmax:18.9,acc:10,tour:2.3,herbe:.72,poids:.9,phrase:"Vif et agile, il bondit d'un virage à l'autre.",notes:[4,4,4,3]},
 ];
 const NOTES=["Vitesse","Reprise","Maniabilité","Tout-terrain"];
 
@@ -142,7 +143,7 @@ function creerBouteille(annee,ecusson){
 /* ---------- matières (rendu physique) ---------- */
 const lin=c=>new THREE.Color(c).convertSRGBToLinear();
 const MATS=new Map(); // une matière par réglage : les pièces qui la partagent sont ensuite fondues ensemble
-const mat=(c,rough=.75,metal=0,plus)=>{const k=[c,rough,metal,plus&&plus.map?plus.map.uuid:""].join();if(!MATS.has(k))MATS.set(k,new THREE.MeshStandardMaterial(Object.assign({color:lin(c),roughness:rough,metalness:metal},plus)));return MATS.get(k);};
+const mat=(c,rough=.75,metal=0,plus)=>{const k=[c,rough,metal,plus&&plus.map?plus.map.uuid:"",plus&&plus.side||0].join();if(!MATS.has(k))MATS.set(k,new THREE.MeshStandardMaterial(Object.assign({color:lin(c),roughness:rough,metalness:metal},plus)));return MATS.get(k);};
 // réunit les pièces fixes d'un groupe qui ont la même matière : beaucoup moins d'appels de dessin
 function fondre(g){
   const lots=new Map();
@@ -343,9 +344,9 @@ const MODELES={
     tube(caisse,[.2,1.2,.85],[.2,1.8,.85],.032,fonte);tube(caisse,[.2,1.45,.85],[.2,1.72,.85],.05,fonte);
     blocR(caisse,.46,.09,.4,0,1.03,-.42,noir,.04);const ds=blocR(caisse,.46,.36,.08,0,1.22,-.64,noir,.04);ds.rotation.x=-.12;
     tube(caisse,[0,1.15,.05],[0,1.42,-.08],.02,fonte);const v=ajoute(caisse,new THREE.TorusGeometry(.17,.018,10,28),noir,0,1.43,-.085);v.rotation.x=-1.1;
-    // remorque-plateau : un tonneau au blason, face à la caméra
-    blocR(caisse,.86,.06,.62,0,.66,-1.2,mat(0x9a7048,.85,0,{map:texBois()}),.015);const f=tonneau(null,true);f.scale.setScalar(.62);f.rotation.x=-Math.PI/2;f.position.set(0,.98,-1.22);caisse.add(f);
-    [-1,1].forEach(k=>blocR(caisse,.08,.1,.5,k*.2,.72,-1.2,mat(0x5b3a22,.9),.02));
+    // attelage et plaque au blason, face à la caméra
+    blocR(caisse,.34,.12,.3,0,.6,-.95,fonte,.03);tube(caisse,[0,.6,-1.05],[0,.6,-1.24],.03,gris);[-1,1].forEach(k=>tube(caisse,[k*.2,.7,-.8],[k*.3,.46,-1.18],.025,fonte));
+    blocR(caisse,.4,.46,.04,0,.98,-.9,vert,.03);logo(caisse,.38,0,.98,-.925,Math.PI);
     pilote(caisse,{y:1.14,z:-.42,buste:.08,yMain:1.45,zMain:-.12,eMain:.14,yPied:.86,zPied:.06,ePied:.25,haut:0x9c3a2c,bas:0x34507c,coiffe:"beret",couleur:0x1d1b1a,cheveux:0x8d8a86});
     s.userData={roues,anime(d,t){caisse.position.y=Math.sin(t*46)*.005;caisse.rotation.z=Math.sin(t*39)*.002;}};return s;
   },
@@ -375,6 +376,32 @@ const MODELES={
     const re=mat(0x3a2114,.6);[-1,1].forEach(k=>{tube(c,[k*.13,.88,1.2],[k*.1,1.5,.22],.009,re);tube(c,[k*.36,1.2,-.05],[k*.47,.92,.02],.01,re);});const mu=ajoute(c,new THREE.TorusGeometry(.178,.012,8,24),re,0,.83,1.17);mu.rotation.x=.15;mu.scale.x=.85;
     pilote(c,{y:1.54,z:-.2,buste:.16,yMain:1.52,zMain:.24,eMain:.1,yPied:.88,zPied:.0,ePied:.47,haut:0x4f5d36,bas:0x6f5638,coiffe:"beret",couleur:0x7b2a22});
     s.userData={roues:[],anime(d,t,v){const a=d*1.05,k=borne(Math.abs(v)/8,0,1);pattes.forEach(g=>{const f=a+g.userData.ph;g.rotation.x=Math.sin(f)*.85*k;g.userData.b.rotation.x=Math.max(0,Math.cos(f))*1.2*k;});c.position.y=Math.sin(a)*.07*k;c.rotation.x=Math.cos(a)*.07*k;}};return s;
+  },
+  chevreuil(){
+    const s=new THREE.Group(),c=new THREE.Group();s.add(c);
+    // robe rousse, ventre et miroir clairs
+    const robe=tex("robe",()=>{const b=bruit(128,23),q=bruit(32,24);return pixels(256,256,(u,v)=>{const y=-Math.cos(u*Math.PI*2),cl=lisse(-.55,-.95,y),l=.82+.3*(b(u*128,v*48)-.5)+.2*(q(u*32,v*32)-.5)-.12*lisse(.6,1,y);return [158*l*(1-cl)+214*cl*l,98*l*(1-cl)+188*cl*l,54*l*(1-cl)+150*cl*l];});});
+    const poil=new THREE.MeshStandardMaterial({map:robe,roughness:.95}),roux=mat(0x9a6238,.95),brun=mat(0x4a2f1f,.9),clair=mat(0xeee4d0,1),noir=mat(0x120d0b,.35),bois=mat(0x7a6248,.8),ivoire=mat(0xd9ccb0,.6);
+    ajoute(c,fuseau([[-.86,.01,1.06],[-.8,.2,1.07],[-.55,.32,1.09],[-.2,.31,1.07],[.15,.32,1.06],[.45,.31,1.09],[.68,.22,1.16],[.8,.08,1.22],[.83,0,1.23]],.78,1.02),poil);
+    membre(c,[0,1.16,.55],[0,1.66,.88],.2,.115,roux);
+    const t=new THREE.Group();t.position.set(0,1.76,.92);t.rotation.x=.3;c.add(t);
+    ajoute(t,fuseau([[-.17,.01,0],[-.12,.105,0],[.02,.125,0],[.14,.095,-.02],[.27,.062,-.04],[.35,.052,-.045],[.375,0,-.045]],.88,1.05),roux);
+    boule(t,.04,0,-.03,.365,noir,1.1,.85,.6);boule(t,.045,0,-.085,.3,clair,.9,.6,1.4);
+    [-1,1].forEach(k=>{boule(t,.029,k*.094,.03,.1,mat(0x0b0706,.05));
+      const o=boule(t,.1,k*.17,.12,-.09,roux,.52,1.5,.3);o.rotation.set(-.2,k*.35,-k*.75);const p=boule(t,.075,k*.172,.12,-.072,clair,.45,1.45,.22);p.rotation.copy(o.rotation);
+      // bois courts à trois pointes
+      const h=[[k*.05,.1,-.04],[k*.085,.24,-.06],[k*.1,.37,-.08]];tube(t,h[0],h[1],.022,bois,.017);tube(t,h[1],h[2],.017,bois,.012);tube(t,h[2],[k*.09,.49,-.05],.012,ivoire,.003);tube(t,h[1],[k*.1,.34,.05],.012,ivoire,.003);tube(t,h[2],[k*.13,.44,-.17],.011,ivoire,.003);boule(t,.032,...h[0],bois,1,.6,1);});
+    boule(c,.17,0,1.12,-.76,clair,1,1.15,.55);boule(c,.05,0,1.24,-.84,clair,.8,1.2,.8);
+    const pattes=[[-.15,.46],[.15,.46],[-.16,-.56],[.16,-.56]].map(([x,z],i)=>{const av=i<2,g=new THREE.Group(),b=new THREE.Group();g.position.set(x,1,z);s.add(g);boule(g,.15,0,0,0,roux,.65,1.35,av?.85:1.15);
+      membre(g,[0,-.05,0],[0,-.48,av?.02:-.1],av?.075:.095,.036,roux);b.position.set(0,-.48,av?.02:-.1);g.add(b);membre(b,[0,0,0],[0,-.42,av?0:.08],.032,.02,brun);[-1,1].forEach(k=>blocR(b,.026,.08,.075,k*.016,-.475,av?.015:.095,noir,.011));g.userData={ph:[0,.45,3.3,3.75][i],b,av};return g;});
+    // tapis de selle au blason des deux côtés, selle et cavalier
+    const tapis=mat(0x27406b,.95,0,{side:THREE.DoubleSide}),dore=mat(0xc9a04e,.5,.4),cuir=mat(0x5b341d,.5),re=mat(0x3a2114,.6);
+    const ta=ajoute(c,new THREE.CylinderGeometry(.35,.35,.52,28,1,true,-1.75+Math.PI,3.5),tapis,0,1.07,-.1);ta.rotation.x=Math.PI/2;ta.scale.x=.8;
+    [-.26,.26].forEach(z=>{const o=ajoute(c,new THREE.TorusGeometry(.35,.011,8,36,3.5),dore,0,1.07,-.1+z);o.scale.x=.8;o.rotation.z=Math.PI/2-1.75;});
+    [-1,1].forEach(k=>{logo(c,.3,k*.295,1.05,-.1,k*Math.PI/2,0);tube(c,[k*.07,1.68,1.18],[k*.1,1.66,.28],.008,re);tube(c,[k*.24,1.3,0],[k*.38,.92,.08],.009,re);});
+    boule(c,.2,0,1.42,-.1,cuir,.8,.3,1.25);boule(c,.12,0,1.48,-.31,cuir,1.1,.7,.5);
+    pilote(c,{y:1.51,z:-.1,buste:.2,yMain:1.62,zMain:.33,eMain:.1,yPied:.88,zPied:.06,ePied:.38,haut:0x2f5d8c,bas:0xcdbb98,coiffe:"beret",couleur:0x27406b,cheveux:0x8a5a2c});
+    s.userData={roues:[],anime(d,t,v){const a=d*.95,k=borne(Math.abs(v)/8,0,1);pattes.forEach(g=>{const f=a+g.userData.ph;g.rotation.x=Math.sin(f)*.8*k;g.userData.b.rotation.x=(g.userData.av?1:-.55)*Math.max(0,Math.cos(f))*1.2*k;});c.position.y=Math.max(0,Math.sin(a))*.16*k;c.rotation.x=Math.cos(a)*.08*k;}};return s;
   },
 };
 
@@ -416,7 +443,7 @@ function creerChai(modeles){
   pan(X*2,Y,0,Y/2,Z0,0,mMur);pan(Z1-Z0,Y,-X,Y/2,(Z0+Z1)/2,Math.PI/2,mMur);pan(Z1-Z0,Y,X,Y/2,(Z0+Z1)/2,-Math.PI/2,mMur);
   pan(X*2,Z1-Z0,0,Y,(Z0+Z1)/2,0,mat(0x2c1d14,1)).rotation.x=Math.PI/2;
   for(let z=Z0+1;z<Z1;z+=2.4)blocR(scene,X*2,.34,.3,0,Y-.2,z,bois,.03);
-  [-7.4,7.4].forEach(x=>[-3.6,3.6].forEach(z=>{blocR(scene,.36,Y,.36,x,Y/2,z,bois,.04);[-1,1].forEach(k=>tube(scene,[x,Y-1.5,z],[x+k*1.1,Y-.4,z],.1,bois));}));
+  [-7.4,7.4].forEach(x0=>[-3.6,3.6].forEach(z=>{const x=z>0?Math.sign(x0)*8.5:x0;blocR(scene,.36,Y,.36,x,Y/2,z,bois,.04);[-1,1].forEach(k=>tube(scene,[x,Y-1.5,z],[x+k*1.1,Y-.4,z],.1,bois));}));
   // tonneaux : 3 étages au fond (fonds face à nous) et le long des murs
   const ans=["1983","1985","1989","1993","1999","2004","2010","2015","2018"],poses=[],E=(x,y,z)=>new T.Quaternion().setFromEuler(new T.Euler(x,y,z)),face=E(Math.PI/2,0,0),versD=E(Math.PI/2,0,-Math.PI/2),versG=E(Math.PI/2,0,Math.PI/2);
   let k=0;const an=()=>ans[(k++*5)%ans.length];
@@ -435,7 +462,7 @@ function creerChai(modeles){
     boule(scene,.1,x,4.4,-2,new T.MeshBasicMaterial({color:lin(0xffe3ad),toneMapped:false})).castShadow=false;const ab=ajoute(scene,new T.ConeGeometry(.3,.2,24,1,true),fer,x,4.6,-2);ab.material.side=T.DoubleSide;ab.castShadow=false;});
   const spot=new T.SpotLight(lin(0xfff0d8),4.4,17,.4,.65,1);spot.position.set(0,5.6,4.6);spot.castShadow=true;spot.shadow.mapSize.set(1024,1024);spot.shadow.bias=-.0015;spot.shadow.normalBias=.02;scene.add(spot);scene.add(spot.target);
   const contre=new T.DirectionalLight(lin(0xffd9a8),.55);contre.position.set(3,3,8);scene.add(contre);
-  const socles=modeles.map((m,i)=>{const g=new T.Group();g.position.set(-5.4+i*3.6,0,0);
+  const socles=modeles.map((m,i)=>{const g=new T.Group();g.position.set((i-(modeles.length-1)/2)*3.2,0,0);
     const plat=toile(512,512,(q,w)=>{q.fillStyle="#6e482b";q.fillRect(0,0,w,w);const r=des(i+1);for(let j=0;j<10;j++){q.fillStyle=`hsl(27,42%,${27+r()*9}%)`;q.fillRect(0,j*w/10,w,w/10-2);for(let n=0;n<20;n++){q.fillStyle=`rgba(35,18,8,${r()*.2})`;q.fillRect(r()*w,j*w/10+r()*48,60+r()*180,1.6);}}});
     const s=ajoute(g,new T.CylinderGeometry(1.42,1.5,.18,48),[mat(0x6b4629,.8),new T.MeshStandardMaterial({map:plat,roughness:.6}),mat(0x3a2414)],0,.09,0);s.castShadow=false;
     ajoute(g,new T.CylinderGeometry(1.5,1.5,.06,48,1,true),matFer(),0,.09,0);g.userData.i=i;g.add(m);scene.add(g);return g;});
@@ -645,13 +672,14 @@ function creerSons(){
   const note=(f,d=.15,type="square",vol=.06,f2,quand=0)=>{if(muet||!pret())return;const t=c.currentTime+quand,g=gain(0),o=c.createOscillator();o.type=type;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);o.start(t);o.stop(t+d);};
   // bruit bref filtré (choc, gerbe d'eau, galop…)
   const coup=(f,d=.12,vol=.3,q=1,f2,type="bandpass")=>{if(muet||!pret())return;const t=c.currentTime,g=gain(0),b=filtre(type,f,q,g),s=c.createBufferSource();s.buffer=bruitB;if(f2)b.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);s.connect(b);s.start(t,Math.random());s.stop(t+d);};
+  const bete=id=>id==="sanglier"||id==="chevreuil";
   const S={
     get muet(){return muet;},couper(v){muet=v;if(maitre)maitre.gain.value=v?0:.9;if(v&&yip)yip.pause();},
     reveiller(){if(pret())c.resume?.();},note,coup,
     // moteur du véhicule du joueur + vent + pneus
     demarrer(id){S.arreter();if(!pret())return;c.resume?.();const s=gain(0),src=[];suivre(s.gain,1,.2);m={id,s,src,pas:0,grogne:2};
       m.ventG=gain(0,s);m.ventF=filtre("bandpass",500,.5,m.ventG);src.push(souffle(m.ventF));
-      m.derG=gain(0,s);src.push(souffle(filtre("bandpass",id==="sanglier"?500:1900,id==="sanglier"?1:3.5,m.derG)));
+      m.derG=gain(0,s);src.push(souffle(filtre("bandpass",bete(id)?500:1900,bete(id)?1:3.5,m.derG)));
       if(id==="tracteur"){m.g=gain(.0,s);const lp=filtre("lowpass",420,2,m.g),am=gain(.55,lp);m.o1=osc("sawtooth",30,am);m.o2=osc("square",15,am);m.o3=osc("sawtooth",30.7,am);const lg=gain(.45,am.gain);m.lfo=osc("square",15,lg);src.push(m.o1,m.o2,m.o3,m.lfo);m.lp=lp;}
       if(id==="skate"){m.g=gain(0,s);m.f=filtre("bandpass",700,.9,m.g);src.push(souffle(m.f));}
       if(id==="velo"){m.g=gain(0,s);m.f=filtre("highpass",3200,.6,m.g);src.push(souffle(m.f));}},
@@ -660,12 +688,13 @@ function creerSons(){
       if(m.id==="tracteur"){const r=k.sol?.35+n*.75+(gaz?.12:0)+b*.25:1.2,f=24+r*34;suivre(m.o1.frequency,f);suivre(m.o3.frequency,f*1.02);suivre(m.o2.frequency,f/2);suivre(m.lfo.frequency,f/2);suivre(m.lp.frequency,260+r*520);suivre(m.g.gain,.2+.1*(gaz?1:0));}
       if(m.id==="skate"){suivre(m.g.gain,k.sol?n*.26:0,.03);suivre(m.f.frequency,420+n*900);if(k.dist-m.pas>3.4&&k.sol&&v>3){m.pas=k.dist;coup(1500,.035,.1,2);setTimeout(()=>coup(1300,.035,.08,2),45);}}
       if(m.id==="velo"){suivre(m.g.gain,k.sol?n*.05:0);if(k.dist-m.pas>.55&&k.sol&&v>2){m.pas=k.dist;note(gaz?1700:2600,.014,"square",gaz?.012:.03);}}
-      if(m.id==="sanglier"){if(k.sol&&v>2&&k.dist-m.pas>(m.temps%2?2.1:.95)){m.pas=k.dist;m.temps=(m.temps||0)+1;coup(110,.09,.55,1.2,60,"lowpass");}m.grogne-=.016;if(m.grogne<0){m.grogne=2.5+Math.random()*4;S.grogner();}}},
+      if(bete(m.id)){const leger=m.id==="chevreuil";if(k.sol&&v>2&&k.dist-m.pas>(m.temps%2?2.1:.95)){m.pas=k.dist;m.temps=(m.temps||0)+1;coup(leger?210:110,leger?.06:.09,leger?.42:.55,1.2,leger?110:60,"lowpass");}m.grogne-=.016;if(m.grogne<0){m.grogne=(leger?5:2.5)+Math.random()*4;S[leger?"aboyer":"grogner"]();}}},
     grogner(){if(muet||!pret())return;for(let i=0;i<3;i++)note(95+Math.random()*30,.13,"sawtooth",.09,62,i*.12);coup(420,.3,.12,3);},
+    aboyer(){if(muet||!pret())return;note(420,.16,"sawtooth",.07,210);coup(900,.16,.22,1.5,450);},
     arreter(){if(!m)return;const x=m;m=null;suivre(x.s.gain,0,.08);setTimeout(()=>{x.src.forEach(o=>{try{o.stop();}catch(e){}});x.s.disconnect();},500);},
     boost(){coup(500,.75,.4,1.2,3600);note(180,.6,"sawtooth",.05,880);note(1568,.09,"sine",.09);note(2093,.16,"sine",.09,null,.08);},
     choc(f){coup(260,.16,borne(f,.15,.6),1,90,"lowpass");coup(1800,.05,.14,1);},plouf(){coup(900,.7,.6,.7,200);coup(3000,.35,.2,.8);},atterrir(f){coup(150,.14,borne(f,.1,.5),1,60,"lowpass");},
-    klaxon(id){if(id==="velo"){[0,.12].forEach(t=>note(2350,.3,"sine",.1,null,t));}else if(id==="tracteur"){note(220,.35,"sawtooth",.09);note(277,.35,"sawtooth",.07);}else if(id==="sanglier")S.grogner();else coup(1500,.06,.3,2);},
+    klaxon(id){if(id==="velo"){[0,.12].forEach(t=>note(2350,.3,"sine",.1,null,t));}else if(id==="tracteur"){note(220,.35,"sawtooth",.09);note(277,.35,"sawtooth",.07);}else if(id==="sanglier")S.grogner();else if(id==="chevreuil")S.aboyer();else coup(1500,.06,.3,2);},
     victoire(){if(muet)return;try{yip=yip||new Audio("sons/yippee.mp3");yip.currentTime=1;yip.volume=.6;yip.play().catch(()=>{});}catch(e){}[523,659,784,1047].forEach((f,i)=>note(f,.28,"triangle",.12,null,i*.13));},
     fermer(){S.arreter();yip?.pause();const x=c;c=null;x?.close?.().catch?.(()=>{});}
   };
@@ -766,8 +795,9 @@ window.lancerSkate=async function(box){
   function lancerCourse(){
     son.reveiller();son.demarrer(VEHICULES[sel].id);
     etat="feu";relacher();ecran.classList.remove("on");choix.innerHTML="";hud.hidden=false;box.classList.remove("au-chai");box.classList.add("en-course");
-    // grille : les 3 autres véhicules devant, le joueur en dernière place
-    const ordre=VEHICULES.map((_,i)=>i).filter(i=>i!==sel).sort(()=>Math.random()-.5).concat(sel);
+    // grille : 3 adversaires tirés au sort devant, le joueur en dernière place ; les autres véhicules restent au chai
+    const ordre=VEHICULES.map((_,i)=>i).filter(i=>i!==sel).sort(()=>Math.random()-.5).slice(0,3).concat(sel);
+    modeles.forEach((m,i)=>chai.socles[i].add(m));
     karts=ordre.map((iv,g)=>{const v=VEHICULES[iv],m=modeles[iv],s=-3.5-g*3,l=g%2?2:-2,p=piste.point(s,l);scene.add(m);m.scale.setScalar(1.1);
       return {v,m,ia:iv!==sel,moi:iv===sel,x:p.x,z:p.z,y:0,cap:p.cap,s:0,vy:0,sol:true,i:Math.floor(s),prog:s,lat:l,boost:0,dist:0,volant:0,fin:0,hors:0,bloc:0,mouille:0,cogne:0,
         talent:.955+.01*(2-g),l,lCible:l,tCible:0,tilt:0,inc:0,pente:0,progVu:s,tVu:0};});
