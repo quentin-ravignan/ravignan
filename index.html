@@ -339,6 +339,11 @@ details.mill-d p{margin:6px 0 0;line-height:1.5}
 @media (max-width:520px){.cat-ligne{grid-template-columns:1fr}.stock-tete,.stock-ligne{grid-template-columns:1fr 74px 70px 28px}}
 .btn-annuler{background:var(--bad-soft);color:var(--bad);border:1px solid var(--bad);border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .btn-annuler:hover{background:var(--bad);color:#fff}
+.btn-virement{background:var(--warn-soft);color:var(--warn);border:1px solid var(--warn);border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.actions-virement{flex-wrap:wrap}.actions-virement>button{white-space:nowrap}
+.btn-virement:hover{background:var(--warn);color:var(--surface)}
+.btn-virement.recu{background:var(--ok-soft);color:var(--ok);border-color:var(--ok)}
+.btn-virement.recu:hover{background:var(--ok);color:var(--surface)}
 .adm-nav{position:sticky;top:0;z-index:5;display:flex;gap:6px;flex-wrap:wrap;padding:8px 0;background:var(--bg);margin-bottom:6px;border-bottom:1px solid var(--line)}
 #adm-ca,#adm-ventes,#adm-produits,#adm-clients,#adm-acces{scroll-margin-top:60px}
 .membre-ca{display:block;font-size:12px}
@@ -1792,8 +1797,9 @@ function carteTx(x,t,inclus){
     else if(x.paiement==="Caisse centrale")c.appendChild(txt("p","muted","🏛️ Caisse centrale : l'organisateur encaisse, pas de facture du domaine."));
     else if(!estGratuit(x.paiement)){
       if(virementAttendu(x)){c.classList.add("tx-attente");c.appendChild(txt("p","envoi-etat ko","🏦 Virement à recevoir : la facture envoyée indique le RIB du domaine."));
-        if(canWrite){const vr=el("button","link","✅ Virement reçu");vr.onclick=()=>virementRecu(x);act.appendChild(vr);}}
-      else if(x.paiement==="Virement"&&x.virementRecu)c.appendChild(txt("p","envoi-etat ok",`🏦 Virement reçu le ${new Date(x.virementRecu).toLocaleDateString("fr-FR")}`));
+        if(canWrite){const vr=el("button","btn-virement","Virement non reçu (valider)");vr.onclick=()=>virementRecu(x);act.appendChild(vr);}}
+      else if(x.paiement==="Virement"&&x.virementRecu){c.appendChild(txt("p","envoi-etat ok",`🏦 Virement reçu le ${new Date(x.virementRecu).toLocaleDateString("fr-FR")}`));
+        if(canWrite&&x.type!=="avoir"&&!x.annuleePar){const vr=el("button","btn-virement recu","✅ Virement reçu");vr.title="Cliquer pour revenir à « Virement non reçu »";vr.onclick=()=>virementNonRecu(x);act.appendChild(vr);}}
       const fb=el("button","link",x.facture?"🧾 "+doc+" "+esc(x.facture):"🧾 "+doc);fb.onclick=()=>ouvrirFacture(x.id);act.appendChild(fb);
       const env=x.facture_envois||[],der=env[env.length-1];
       const rl=el("button","link",env.length?"🔁 Renvoyer":"📧 Envoyer");rl.title=env.length?"Renvoyer la "+doc.toLowerCase()+" par email":"Envoyer la "+doc.toLowerCase()+" par email";
@@ -1802,6 +1808,7 @@ function carteTx(x,t,inclus){
         ?`${der.canal==="sms"?"💬":"📧"} ${doc} envoyé${x.type==="avoir"?"":"e"} le ${new Date(der.date).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}${der.a?" à "+der.a:""}${env.length>1?` (${env.length} envois)`:""}`
         :`⚠️ ${doc} pas encore envoyé${x.type==="avoir"?"":"e"}${echecsEnvoi.has(x.id)?" : "+echecsEnvoi.get(x.id):x.facture_echec?` : échec ${x.facture_echec.canal==="sms"?"du SMS":"de l'email"} le ${new Date(x.facture_echec.date).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})} (${x.facture_echec.message||"erreur"})`:""}`));}
     if(canWrite&&x.type!=="avoir"&&!x.annuleePar&&!enAttente(x)){const an=el("button","btn-annuler",x.avoirs&&x.avoirs.length?"✕ Annuler d'autres bouteilles":"✕ Annuler la vente (avoir)");an.onclick=()=>confirmerAnnulation(x);act.appendChild(an);}
+    if(act.querySelector(".btn-virement"))act.classList.add("actions-virement");
     if(act.children.length)c.appendChild(act);
     if(!inclus)(x.avoirs||[]).map(id=>t.find(a=>a.id===id)).filter(Boolean).forEach(a=>c.appendChild(carteTx(a,t,true)));
     return c;
@@ -1815,6 +1822,14 @@ async function virementRecu(x){
   catch(e){return flash(dbMessage(e));}
   try{const {blob}=await pdfFacture(x);const a=await envoyerFactureEmail(x,blob);flash("Virement reçu : facture acquittée envoyée à "+a+".","ok");}
   catch(e){flash("Virement enregistré. Facture acquittée non envoyée : "+(e.message||"échec")+". Bouton « Renvoyer » sur la vente.");}
+  render();
+}
+// retour en arrière (validé par erreur) : la vente redevient « à recevoir », aucun email n'est envoyé
+async function virementNonRecu(x){
+  const ok=await confirmer({titre:"Virement non reçu ?",texte:`<p>Le virement de <b>${esc(fmt(x.total))}</b> (${esc(nomClient(x))}, facture ${esc(x.facture||"")}) repasse en « non reçu ».</p><p class="muted">Aucun email n'est envoyé au client. S'il a déjà reçu la facture acquittée, pensez à le prévenir.</p>`,bouton:"Oui, virement non reçu"});
+  if(!ok)return;
+  try{await majTransaction(x.id,{virementRecu:null});x.virementRecu=null;flash("Virement repassé en « non reçu ».","ok");}
+  catch(e){return flash(dbMessage(e));}
   render();
 }
 // provenance du stock (création de la vente, ajout d'un produit, réassort) : liste proposée + celles déjà utilisées, texte libre possible
