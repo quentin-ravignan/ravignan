@@ -3135,7 +3135,7 @@ function creerVue3D(){
 function renderSkate(m){
   const box=el("div","skate");m.appendChild(box);
   box.appendChild(el("div","p3-msg","Chargement du jeu…"));
-  Promise.all([chargerThree(),window.lancerSkate?null:chargerScript("skate.js?v=5")])
+  Promise.all([chargerThree(),window.lancerSkate?null:chargerScript("skate.js?v=6")])
     .then(()=>{if(box.isConnected)return window.lancerSkate(box).catch(e=>{console.error(e);box.innerHTML="";box.appendChild(el("div","p3-msg","Le jeu n'est pas disponible sur cet appareil."));});})
     .catch(()=>{box.innerHTML="";box.appendChild(el("div","p3-msg","Impossible de charger le jeu. Vérifiez la connexion puis réessayez."));});
 }

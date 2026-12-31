@@ -11,7 +11,7 @@ const APPELLATION="Bas-Armagnac";
 const NOM_JEU=["Arma","Race"];
 const LOGO="images/blason.jpg";
 const POLICE="fonts/racing-sans-one.woff2";
-const RECORD_CLE="course-record", QUIZ_CLE="course-quiz", NOM_CLE="course-nom", MUSIQUE_CLE="course-musique";
+const RECORD_CLE="course-record", QUIZ_CLE="course-quiz", NOM_CLE="course-nom", MUSIQUE_CLE="course-musique", PRENOM_CLE="course-prenom";
 const G=22, DT=1/60, TOURS=3;
 const doigt=!!window.matchMedia&&matchMedia("(pointer:coarse)").matches; // téléphone ou tablette : décor allégé, accélération automatique
 const borne=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -808,6 +808,25 @@ function creerSalon({moi,etat,joueurs,recevoir}){
   return S;
 }
 
+/* ---------- le palmarès du meilleur tour ---------- */
+// Commun à tous les joueurs : deux fonctions publiques de la base (supabase/maj-2026-12-31.sql), mêmes adresse et clé publique que l'app.
+// Tant qu'elles n'existent pas, le palmarès reste caché. En mode démo (sans base), il est gardé sur l'appareil.
+const SUPA_URL="https://zvrzpfyxtqygzsihjccu.supabase.co", SUPA_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inp2cnpwZnl4dHF5Z3pzaWhqY2N1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI3NjYwNzMsImV4cCI6MjEwODM0MjA3M30.XImY1lOpd-CIZ4ZTx_7ADpUlrwqE1xYH8-23NPkDZXo";
+const PALMARES={
+  liste:null, // null : indisponible
+  verifier:l=>Array.isArray(l)?l.filter(e=>e&&typeof e.p==="string"&&Number.isFinite(+e.t)&&VEHICULES.some(v=>v.id===e.v)).map(e=>({p:propre(e.p),v:e.v,t:+e.t})):null,
+  async appel(f,corps){
+    const c=new AbortController(),m=setTimeout(()=>c.abort(),8000);
+    try{const q=await fetch(SUPA_URL+"/rest/v1/rpc/"+f,{method:"POST",signal:c.signal,headers:{apikey:SUPA_KEY,Authorization:"Bearer "+SUPA_KEY,"Content-Type":"application/json"},body:JSON.stringify(corps)});
+      if(!q.ok)throw new Error("palmarès "+q.status);return PALMARES.verifier(await q.json());}finally{clearTimeout(m);}},
+  local:()=>{try{return PALMARES.verifier(JSON.parse(localStorage.getItem("course-palmares")||"[]"))||[];}catch(e){return [];}},
+  async lire(){try{PALMARES.liste=/^https/.test(SUPA_URL)?await PALMARES.appel("palmares_lire",{}):PALMARES.local();}catch(e){}return PALMARES.liste;},
+  async ajouter(p,v,t){
+    if(/^https/.test(SUPA_URL))return PALMARES.liste=await PALMARES.appel("palmares_ajouter",{nom:p,engin:v,temps:t});
+    const l=PALMARES.local(),a=l.find(e=>e.p.toLowerCase()===p.toLowerCase());if(!a)l.push({p,v,t});else if(t<a.t)Object.assign(a,{p,v,t});l.sort((x,y)=>x.t-y.t);
+    try{localStorage.setItem("course-palmares",JSON.stringify(l));}catch(e){}return PALMARES.liste=l;}
+};
+
 /* ---------- les framboises ---------- */
 const geoFramboise=()=>{ // drupéoles serrées en spirale autour d'un cœur ovoïde
   const l=[],n=46;for(let i=0;i<n;i++){const v=(i+.5)/n,y=1-2*v,a=i*2.39996,r=Math.sqrt(1-y*y),e=.27*(y<0?1-.28*y*y:1),g=new THREE.SphereGeometry(.082,8,6);g.translate(Math.cos(a)*r*e,y*.33,Math.sin(a)*r*e);l.push(g);}
@@ -870,12 +889,17 @@ const STYLES=`.sk-hud{position:absolute;inset:0;pointer-events:none;font-weight:
 .sk-touches .sk-tir{width:76px;height:76px;border-radius:50%;background:rgba(170,20,60,.8);display:flex;align-items:center;justify-content:center}.sk-tir svg{width:34px;height:40px;pointer-events:none}.sk-tir b{font-size:20px;margin-left:2px;pointer-events:none}.sk-tir.vide{filter:grayscale(1);opacity:.55}
 .sk-touches .sk-droite{flex-direction:column;align-items:flex-end}
 .sk-jus{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .5s;background:radial-gradient(circle at 24% 30%,rgba(196,18,63,.9) 0 7%,transparent 8.5%),radial-gradient(circle at 70% 22%,rgba(170,12,52,.88) 0 9%,transparent 10.5%),radial-gradient(circle at 83% 62%,rgba(208,30,74,.86) 0 6%,transparent 7.5%),radial-gradient(circle at 15% 72%,rgba(170,12,52,.86) 0 8%,transparent 9.5%),radial-gradient(circle at 48% 12%,rgba(208,30,74,.8) 0 4%,transparent 5%),radial-gradient(circle at 60% 82%,rgba(196,18,63,.8) 0 5%,transparent 6.5%)}.sk-jus.on{opacity:1;transition:none}
+.sk-palm{display:none;position:absolute;right:12px;top:58px;width:216px;box-sizing:border-box;padding:8px 10px;border-radius:12px;background:rgba(30,18,13,.84);border:1px solid rgba(245,197,96,.5);color:#fff;font-size:13px}.au-chai .sk-palm.on{display:block}
+.sk-palm button{display:flex;width:100%;justify-content:space-between;align-items:baseline;gap:8px;border:0;background:none;padding:0 0 4px;color:#ffe08a;font:400 15px "ArmaRace","Arial Black",sans-serif;cursor:pointer}.sk-palm button small{font:600 11px sans-serif;text-decoration:underline;white-space:nowrap}
+.sk-tours{list-style:none;margin:0;padding:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;max-height:min(180px,28vh)}.sk-tours li{display:flex;gap:6px;padding:3px 4px;border-radius:6px;font-size:13px}.sk-tours li b{min-width:26px}.sk-tours li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sk-tours li em{font-style:normal;font-variant-numeric:tabular-nums}.sk-tours li.moi{background:#b99a5b;color:#24110b;font-weight:800}
+.sk-tout .sk-tours{max-height:50vh;margin:10px 0}.sk-tout .sk-tours li{font-size:15px;padding:5px 6px}.sk-tout{width:min(420px,100%);box-sizing:border-box}
+.sk-inscrire{border-top:1px solid rgba(120,90,70,.25);margin:10px 0 0;padding:6px 0}.sk-inscrire form{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.sk-inscrire input{flex:1;min-width:110px;font:inherit;font-size:16px;padding:8px 10px;border-radius:9px;border:1px solid #b99a5b;background:#fbf6ea;color:#3b2a20;user-select:text;-webkit-user-select:text}.sk-inscrire small{color:var(--muted,#7a6a64)}
 .sk-duo{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}.sk-ligne{border:1.5px solid #f5c560;border-radius:12px;padding:9px 18px;font:400 18px "ArmaRace","Arial Black",sans-serif;color:#ffe3a0;background:rgba(30,18,13,.8);cursor:pointer}.sk-go:disabled{filter:grayscale(.8);opacity:.6;cursor:default}
 .sk-salon{box-sizing:border-box;width:min(560px,100%);background:rgba(30,18,13,.86);border:1px solid rgba(245,197,96,.5);border-radius:14px;padding:8px 14px;color:#fff;font-size:13px}.sk-salon header{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}.sk-salon header b{font:400 17px "ArmaRace","Arial Black",sans-serif;color:#ffe08a}
 .sk-salon label{display:flex;gap:6px;align-items:center;font-weight:700}.sk-salon input{width:130px;box-sizing:border-box;font:inherit;font-size:16px;padding:4px 8px;border-radius:8px;border:1px solid #b99a5b;background:#fbf6ea;color:#3b2a20;user-select:text;-webkit-user-select:text}
 .sk-salon ul{list-style:none;margin:6px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}.sk-salon li{display:flex;gap:6px;min-width:0;align-items:baseline}.sk-salon li span{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sk-salon li small{opacity:.75;white-space:nowrap}.sk-salon p{margin:6px 0 0}
-@media (max-width:600px){.sk-fram{display:none}.sk-salon{padding:7px 10px;font-size:12px}.sk-go{padding:9px 18px;font-size:18px}.sk-ligne{padding:7px 14px;font-size:16px}}
-@media (max-height:480px) and (min-width:601px){.sk-salon{padding:5px 12px}.sk-salon ul{grid-template-columns:repeat(4,1fr)}.sk-ligne{padding:6px 14px;font-size:15px}.sk-touches .sk-tir{width:62px;height:62px}.sk-touches .sk-droite{flex-direction:row;align-items:center}}
+@media (max-width:600px){.sk-palm{top:116px;right:8px;width:170px;padding:6px 8px;font-size:12px}.sk-palm button{font-size:13px;white-space:nowrap}.sk-palm button small{font-size:10px}.sk-palm li:nth-child(n+4){display:none}.sk-palm .sk-tours li{font-size:12px;padding:2px}.sk-fram{display:none}.sk-salon{padding:7px 10px;font-size:12px}.sk-go{padding:9px 18px;font-size:18px}.sk-ligne{padding:7px 14px;font-size:16px}}
+@media (max-height:480px) and (min-width:601px){.sk-palm{top:48px;padding:5px 9px;width:190px}.sk-palm li:nth-child(n+4){display:none}.sk-palm .sk-tours li{font-size:12px;padding:1px 2px}.sk-salon{padding:5px 12px}.sk-salon ul{grid-template-columns:repeat(4,1fr)}.sk-ligne{padding:6px 14px;font-size:15px}.sk-touches .sk-tir{width:62px;height:62px}.sk-touches .sk-droite{flex-direction:row;align-items:center}}
 `;
 const poserStyles=()=>{if(document.getElementById("sk-styles"))return;const s=document.createElement("style");s.id="sk-styles";s.textContent=STYLES;document.head.appendChild(s);};
 
@@ -917,7 +941,7 @@ window.lancerSkate=async function(box){
   const tactile=div("sk-touches",`<div><button data-k="gauche" aria-label="Tourner à gauche">◀</button><button data-k="droite" aria-label="Tourner à droite">▶</button></div><div class="sk-droite"><button data-k="tir" class="sk-tir vide" id="sk-tir" aria-label="Lancer une framboise">${ICO_FRAMBOISE}<b id="sk-nf">0</b></button><button data-k="bas" class="sk-saut" aria-label="Freiner ou reculer">Frein</button></div>`);
   const titre=div("sk-logo",`<img alt="Blason de ${NOM_MAISON}"><span><b>${NOM_JEU[0]}<i>${NOM_JEU[1]}</i></b><small>${NOM_MAISON}</small></span>`);titre.firstChild.src=marqueTeinte("#f2d9a0").toDataURL();
   const outils=div("sk-outils",`<button id="sk-chai" title="Revenir au chai">↩ Chai</button><button id="sk-son" title="Couper ou remettre le son" aria-label="Son">🔊</button><button id="sk-mus" title="Couper ou remettre la musique" aria-label="Musique" aria-pressed="true">🎵</button><button id="sk-plein" title="Plein écran" aria-label="Plein écran">⛶</button>`);
-  const choix=div("sk-choix"),ecran=div("sk-ecran"),$=id=>box.querySelector("#"+id),son=creerSons();
+  const palm=div("sk-palm"),choix=div("sk-choix"),ecran=div("sk-ecran"),$=id=>box.querySelector("#"+id),son=creerSons();
   $("sk-son").onclick=e=>{son.couper(!son.muet);e.currentTarget.textContent=son.muet?"🔇":"🔊";};
   const musique=v=>{son.reglerMusique(v);const b=$("sk-mus");b.setAttribute("aria-pressed",v);b.style.opacity=v?"":".45";b.style.textDecoration=v?"":"line-through";};
   $("sk-mus").onclick=()=>{musique(!son.musique);ecrire(MUSIQUE_CLE,son.musique?1:2);};
@@ -950,6 +974,36 @@ window.lancerSkate=async function(box){
   if(lire(MUSIQUE_CLE,1)===2)musique(false);
   const fmtT=s=>{const d=Math.round(s*10);return Math.floor(d/600)+":"+String(Math.floor(d/10)%60).padStart(2,"0")+","+d%10;};
   const RANG=["1er","2e","3e","4e"];
+
+  /* --- le palmarès --- */
+  const fmtC=s=>{const d=Math.round(s*100);return (d>=6000?Math.floor(d/6000)+":"+String(Math.floor(d/100)%60).padStart(2,"0"):Math.floor(d/100))+","+String(d%100).padStart(2,"0");};
+  let monPrenom=lire(PRENOM_CLE,""); // prénom sous lequel cet appareil s'est inscrit
+  const lignesTours=l=>l.map((e,i)=>`<li${monPrenom&&e.p.toLowerCase()===monPrenom.toLowerCase()?' class="moi"':""}><b>${i+1}${i?"e":"er"}</b><span>${VEHICULES.find(v=>v.id===e.v).ico} ${echappe(e.p)}</span><em>${fmtC(e.t)} s</em></li>`).join("");
+  function dessinerPalmares(){
+    const l=PALMARES.liste;palm.classList.toggle("on",!!l);if(!l)return;
+    palm.innerHTML=`<button type="button">Meilleur tour ${l.length?"<small>Tout voir</small>":""}</button>${l.length?`<ol class="sk-tours">${lignesTours(l)}</ol>`:"Personne encore : à toi !"}`;
+    if(l.length)palm.firstChild.onclick=toutVoir;
+  }
+  function toutVoir(){
+    ecran.innerHTML=`<div class="sk-carte sk-tout"><p class="sk-titre">🏆 Palmarès du meilleur tour</p><ol class="sk-tours">${lignesTours(PALMARES.liste)}</ol><button class="btn primary" id="sk-fermer">Fermer</button></div>`;
+    ecran.classList.add("on");$("sk-fermer").onclick=()=>ecran.classList.remove("on");ecran.querySelector(".moi")?.scrollIntoView({block:"nearest"});
+  }
+  const relirePalmares=()=>PALMARES.lire().then(()=>{if(box.isConnected&&etat==="chai")dessinerPalmares();});
+  // à l'arrivée : le palmarès, et l'inscription pour qui le souhaite
+  async function inscription(t){
+    const z=$("sk-inscrire");if(!z)return;
+    z.innerHTML=t?`<p class="sk-rec">⏱ Ton meilleur tour : ${fmtC(t)} s</p>`:"";
+    const l=await PALMARES.lire();if(!z.isConnected||!l)return;const engin=moi.v.id;
+    z.innerHTML+=(t?`<form><input maxlength="14" autocomplete="given-name" placeholder="Ton prénom" aria-label="Ton prénom"><button class="btn primary">M'afficher au palmarès</button></form><small>Facultatif. Ton prénom et ton temps seront visibles de tous les joueurs.</small>`:"")+`<p role="status"></p><p><b>🏆 Palmarès du meilleur tour</b></p><ol class="sk-tours"></ol>`;
+    const f=z.querySelector("form"),dit=z.querySelector("[role=status]"),ol=z.querySelector("ol"),montrer=()=>{ol.innerHTML=lignesTours(PALMARES.liste)||"<li>Personne encore : à toi !</li>";const m=ol.querySelector(".moi");if(m)ol.scrollTop=m.offsetTop-ol.offsetTop-40;};montrer();
+    if(!f)return;const c=f.querySelector("input"),b=f.querySelector("button");c.value=monPrenom||nom;
+    f.onsubmit=async e=>{e.preventDefault();const p=c.value.replace(/[^\p{L}\p{N} '’.-]/gu,"").trim().slice(0,14).trim();c.value=p;if(!p){c.focus();return;}
+      b.disabled=true;dit.textContent="Envoi…";
+      try{const n=await PALMARES.ajouter(p,engin,Math.round(t*100)/100);monPrenom=p;ecrire(PRENOM_CLE,p);if(!z.isConnected||!n)return;
+        const i=n.findIndex(e=>e.p.toLowerCase()===p.toLowerCase());f.remove();z.querySelector("small").remove();montrer();
+        dit.textContent=i<0?"Enregistré, mais il faut être dans les 200 meilleurs pour s'afficher.":n[i].t<t-.006?`${p} a déjà fait mieux : ${fmtC(n[i].t)} s.`:`Bravo ${p}, tu es ${i?i+1+"e":"1er"} au palmarès !`;
+      }catch(x){if(!z.isConnected)return;b.disabled=false;dit.textContent="L'envoi n'a pas marché. Réessaie dans une minute.";}};
+  }
 
   /* --- le chai --- */
   let faitChai=Math.floor(Math.random()*FAITS.length);
@@ -1034,7 +1088,7 @@ window.lancerSkate=async function(box){
   function ouvrirChai(){
     etat="chai";course=0;$("sk-jus").classList.remove("on");relacher();son.arreter();ecran.classList.remove("on");hud.hidden=true;box.classList.remove("en-course");box.classList.add("au-chai");
     modeles.forEach((m,i)=>{chai.socles[i].add(m);m.position.set(0,.18,0);m.rotation.set(0,.6,0);m.scale.setScalar(1);m.userData.anime(0,0,0);});
-    camInit=false;choix.innerHTML="";choisir(sel);
+    camInit=false;choix.innerHTML="";choisir(sel);dessinerPalmares();relirePalmares();
   }
   const rayon=new T.Raycaster(),souris=new T.Vector2();
   renderer.domElement.addEventListener("click",e=>{if(etat!=="chai")return;const r=renderer.domElement.getBoundingClientRect();souris.set((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2);rayon.setFromCamera(souris,camera);
@@ -1063,7 +1117,7 @@ window.lancerSkate=async function(box){
     const grille=g?g.g:VEHICULES.map((_,i)=>i).filter(i=>i!==sel).sort(()=>Math.random()-.5).slice(0,3).concat(sel).map(v=>({v,j:0,nom:""}));
     modeles.forEach((m,i)=>chai.socles[i].add(m));Object.values(doubles).forEach(m=>scene.remove(m));etiquettes.splice(0).forEach(o=>{scene.remove(o);o.material.map.dispose();o.material.dispose();});
     const pris={};karts=grille.map(({v:iv,j,nom:qui},g)=>{const v=VEHICULES[iv],m=exemplaire(iv,pris[iv]=(pris[iv]??-1)+1),s=-3.5-g*3,l=g%2?2:-2,p=piste.point(s,l);scene.add(m);m.scale.setScalar(1.1);
-      return {v,m,ia:g!==indice,moi:g===indice,j,qui,net:null,vu:performance.now()+9000,fr:0,englue:0,abri:0,tTir:0,x:p.x,z:p.z,y:0,cap:p.cap,s:0,vy:0,sol:true,i:Math.floor(s),prog:s,lat:l,boost:0,dist:0,volant:0,fin:0,hors:0,bloc:0,mouille:0,cogne:0,
+      return {v,m,ia:g!==indice,moi:g===indice,j,qui,net:null,vu:performance.now()+9000,fr:0,englue:0,abri:0,tTir:0,nt:0,tDebut:0,mieux:0,x:p.x,z:p.z,y:0,cap:p.cap,s:0,vy:0,sol:true,i:Math.floor(s),prog:s,lat:l,boost:0,dist:0,volant:0,fin:0,hors:0,bloc:0,mouille:0,cogne:0,
         talent:.955+.01*(2-g),l,lCible:l,tCible:0,tilt:0,inc:0,pente:0,progVu:s,tVu:0};});
     moi=karts[indice];karts.forEach(k=>{if(k.j&&!k.moi)etiqueter(k,k.qui);});tirs.forEach(p=>{p.vie=0;p.o.visible=false;});framboises.forEach(b=>{b.visible=true;b.userData.retour=0;});reserve();if(net)net.maj();bouteilles.forEach(b=>{b.visible=true;b.userData.retour=0;});
     tJeu=0;tFeu=4.2;feuVu=-1;camInit=false;acc=0;vus=[];faitT=0;lieux=0;sac=[];$("sk-fait").classList.remove("on");$("sk-msg").classList.remove("on");allumer(-1);
@@ -1177,6 +1231,8 @@ window.lancerSkate=async function(box){
     if(k.ia||!k.moi){k.tVu+=dt;if(k.tVu>2.5){if(k.prog-k.progVu<3)replacer(k);k.progVu=k.prog;k.tVu=0;}}
     else if(!k.fin&&k.s>4&&dx*p.tx+dz*p.tz<-.5){k.bloc+=dt;if(k.bloc>.8){message("↩ Demi-tour !",700);k.bloc=.3;}}else k.bloc=0;
     ramasser(k);cueillir(k);trainees(k,surPiste);
+    // chronomètre de chaque tour
+    if(k.moi&&!k.fin&&k.prog>=LT*(k.nt+1)){const d=tJeu-k.tDebut;k.nt++;k.tDebut=tJeu;if(!k.mieux||d<k.mieux)k.mieux=d;}
     // arrivée
     if(!k.fin&&k.prog>=LT*TOURS){k.fin=tJeu;if(k.moi)arrivee();}
   }
@@ -1214,9 +1270,10 @@ window.lancerSkate=async function(box){
       ecran.innerHTML=`<div class="sk-carte"><p class="sk-titre" id="sk-place"></p>
         <ol class="sk-podium" id="sk-podium"></ol>
         <p class="sk-rec">${nouveau?`🏆 Nouveau record avec ${moi.v.nom.toLowerCase()} : ${fmtT(mt)}`:`Record avec ${moi.v.nom.toLowerCase()} : ${fmtT(anc)}`}</p>
+        <div class="sk-inscrire" id="sk-inscrire"></div>
         <div class="sk-quiz" id="sk-quiz"></div>
         <div class="sk-btns">${ligne?`<button class="btn primary" id="sk-ch">Retour au salon</button>`:`<button class="btn primary" id="sk-re">Rejouer</button><button class="btn ghost" id="sk-ch">Changer de véhicule</button>`}</div><p class="sk-mod">${MODERATION}</p></div>`;
-      podium();question();ecran.classList.add("on");if(!ligne)$("sk-re").onclick=lancerCourse;$("sk-ch").onclick=ouvrirChai;},2600);
+      podium();inscription(moi.mieux);question();ecran.classList.add("on");if(!ligne)$("sk-re").onclick=lancerCourse;$("sk-ch").onclick=ouvrirChai;},2600);
   }
 
   // mini-carte
