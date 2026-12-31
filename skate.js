@@ -56,17 +56,18 @@ const MODERATION="L'abus d'alcool est dangereux pour la santé, à consommer ave
 /* ---------- les 5 véhicules (4 au départ de chaque course) ---------- */
 // vmax en m/s ; acc : reprise ; tour : maniabilité (rad/s) ; herbe : part de vitesse gardée hors piste ; poids : pour les chocs
 const VEHICULES=[
-  {id:"sanglier",nom:"Le sanglier",ico:"🐗",couleur:"#8a5a34",vmax:18.8,acc:12,tour:2.1,herbe:.8,poids:1.6,phrase:"Départ foudroyant, à l'aise dans l'herbe.",notes:[4,5,3,4]},
+  {id:"sanglier",nom:"Le sanglier",ico:"🐗",couleur:"#8a5a34",vmax:18.8,acc:12,tour:2.1,herbe:.8,poids:1.6,phrase:"Départ foudroyant, et il encaisse bien les chocs.",notes:[4,5,3,4]},
   {id:"chevreuil",nom:"Le chevreuil",ico:"🦌",couleur:"#e0a030",vmax:18.9,acc:10,tour:2.3,herbe:.72,poids:.9,phrase:"Vif et agile, il bondit d'un virage à l'autre.",notes:[4,4,4,3]},
-  {id:"skate",nom:"Le skate",ico:"🛹",couleur:"#c0392b",vmax:18.6,acc:9,tour:2.5,herbe:.5,poids:.8,phrase:"Très maniable, mais il déteste l'herbe.",notes:[3,4,5,1]},
-  {id:"tracteur",nom:"Le tracteur",ico:"🚜",couleur:"#3f8f4a",vmax:18.3,acc:6,tour:2.05,herbe:.95,poids:3,phrase:"Lent à lancer, mais il passe partout et pousse tout le monde.",notes:[2,2,3,5]},
+  {id:"skate",nom:"Le skate",ico:"🛹",couleur:"#c0392b",vmax:18.6,acc:9,tour:2.5,herbe:.5,poids:.8,phrase:"Très maniable, mais il craint les chocs.",notes:[3,4,5,1]},
+  {id:"tracteur",nom:"Le tracteur",ico:"🚜",couleur:"#3f8f4a",vmax:18.3,acc:6,tour:2.05,herbe:.95,poids:3,phrase:"Lent à lancer, mais il encaisse tout et pousse tout le monde.",notes:[2,2,3,5]},
   {id:"velo",nom:"Le vélo",ico:"🚲",couleur:"#2f6fb0",vmax:19.4,acc:7,tour:2.15,herbe:.58,poids:.8,phrase:"Le plus rapide une fois lancé.",notes:[5,3,3,2]},
 ];
-const NOTES=["Vitesse","Reprise","Maniabilité","Tout-terrain"];
+const NOTES=["Vitesse","Reprise","Maniabilité","Solidité"];
 
 /* ---------- circuit ---------- */
 // points de passage [x, z] ; le premier est la ligne de départ, dans l'axe du château
 const TRACE=[[0,40],[0,24],[0,8],[0,-8],[0,-30],[0,-54],[4,-70],[17,-82],[34,-84],[58,-84],[76,-83],[89,-75],[92,-62],[84,-50],[70,-45],[57,-38],[49,-25],[47,-8],[52,8],[63,20],[69,34],[63,47],[49,47],[38,37],[28,36],[22,45],[27,57],[38,66],[40,80],[29,92],[14,92],[3,82],[0,66],[0,54]];
+const BORD=.2; // on peut dépasser de 20 cm avant de rebondir
 const DEMI=5, DEMI_CH=3.3; // demi-largeur de la piste, dehors et dans le château (m)
 const BASSIN={x0:52,x1:64,z0:-86.6,z1:-81.4}; // eau de la piscine
 const DECK={x0:50.5,x1:65.5};                  // margelle : pas de revêtement de piste dessus
@@ -1196,6 +1197,23 @@ window.lancerSkate=async function(box){
     if(k.englue>0&&Math.random()<.35)grain(k.x+alea(.5),k.y+1.1,k.z+alea(.5),C.jus,alea(.6),.3,alea(.6),.6,.22);
     k.dist+=k.s*dt;k.m.userData.roues.forEach(r=>{r.rotation.x+=k.s*dt/r.userData.r;});
   }
+  const RK=.75; // rayon d'un concurrent
+  // bord de piste : un mur invisible. On rebondit vers la piste, un peu ralenti (moins si le véhicule est solide)
+  // demi-largeur permise, resserrée à l'approche du château pour guider vers la porte
+  const LARGES=piste.P.map(p=>dansChateau(p)?PASSAGE-RK-.1:p.demi+BORD),permis=LARGES.map((_,i)=>{let m=99;for(let d=-8;d<=8;d++)m=Math.min(m,LARGES[(i+d+LT)%LT]+Math.abs(d)*.45);return m;}),large=i=>permis[((i%LT)+LT)%LT];
+  function border(k,p){
+    if(k.rebond>0){k.rebond-=DT;const f=5.5*Math.max(0,k.rebond)/.35*DT;k.x+=k.rx*f;k.z+=k.rz*f;}
+    const cote=Math.sign(k.lat),trop=Math.abs(k.lat)-large(k.i);if(trop<=0)return;
+    const ix=cote*p.tz,iz=-cote*p.tx,d=Math.min(trop,.4);k.x+=ix*d;k.z+=iz*d;k.lat-=cote*d; // (ix,iz) : vers le milieu de la piste
+    const sens=k.s<0?-1:1,mx=Math.sin(k.cap)*sens,mz=Math.cos(k.cap)*sens,vers=-(mx*ix+mz*iz);if(vers<=.02||Math.abs(k.s)<.5)return; // il s'éloigne déjà du bord
+    if(sens<0){k.s*=-.3;}
+    else{ // repart le long de la piste, légèrement tourné vers l'intérieur
+      const av=mx*p.tx+mz*p.tz<0?-1:1,a=.1+.22*vers;k.cap+=ecartAngle(Math.atan2(p.tx*av+ix*a,p.tz*av+iz*a)-k.cap);
+      if(!(k.rebond>0))k.s*=1-(.08+.42*vers)*(1.35-k.v.herbe);}
+    k.volant*=.3;
+    if(!(k.rebond>0)){k.rebond=.35;k.rx=ix;k.rz=iz;for(let i=0;i<8;i++)grain(k.x-ix*.8,k.y+.3+Math.random()*.5,k.z-iz*.8,C.poudre,ix*2+alea(2),1+Math.random()*2,iz*2+alea(2),.5,.4,.8,4,.7);
+      if(k.moi&&k.cogne<=0){son.choc(.2+vers*.5);k.cogne=.3;}}
+  }
   function pas(k,dt){
     const c=piloter(k,dt),surPiste=Math.abs(k.lat)<piste.at(k.i).demi+.8,v=k.v;k.gaz=c.gaz;
     k.boost=Math.max(0,k.boost-dt);k.mouille=Math.max(0,k.mouille-dt);k.cogne=Math.max(0,k.cogne-dt);k.englue=Math.max(0,k.englue-dt);
@@ -1213,7 +1231,9 @@ window.lancerSkate=async function(box){
     }else k.cap-=k.volant*v.tour*.35*dt;
     const dx=Math.sin(k.cap),dz=Math.cos(k.cap),nx=k.x+dx*k.s*dt,nz=k.z+dz*k.s*dt;
     let h=H(nx,nz);
-    if(h-k.y>.7){k.s*=-.3;}else{k.x=nx;k.z=nz;}
+    if(h-k.y>.7){const q=piste.at(k.i);if(k.s>0)k.cap+=ecartAngle(Math.atan2(q.tx,q.tz)-k.cap)*.6;
+      const b=MODULES.find(b=>hModule(b,nx,nz)>k.y+.7); // flanc ou dos d'un tremplin : on glisse à côté au lieu de rester collé
+      if(b){const c=-(k.x-b.x)*b.s+(k.z-b.z)*b.c<0?-1:1;k.x-=b.s*c*.2;k.z+=b.c*c*.2;k.s*=.8;}else k.s*=-.3;}else{k.x=nx;k.z=nz;}
     choc(k,dx,dz);h=H(k.x,k.z);
     // hauteur : on suit le sol, on décolle quand il se dérobe
     const y0=k.y;k.vy-=G*dt;k.y+=k.vy*dt;
@@ -1227,6 +1247,7 @@ window.lancerSkate=async function(box){
     // position sur le circuit : on cherche autour du dernier point connu, impossible de couper
     let mi=k.i,md=Infinity;for(let j=k.i-8;j<=k.i+10;j++){const p=piste.at(j),d=(p.x-k.x)**2+(p.z-k.z)**2;if(d<md){md=d;mi=j;}}
     k.i=mi;const p=piste.at(mi),ex=k.x-p.x,ez=k.z-p.z;k.prog=mi+borne(ex*p.tx+ez*p.tz,-1,1);k.lat=-ex*p.tz+ez*p.tx;
+    border(k,p);
     k.hors=Math.sqrt(md)>DEMI+7?k.hors+dt:0;if(k.hors>1.2){replacer(k);if(k.moi)message("Retour en piste !");}
     if(k.ia||!k.moi){k.tVu+=dt;if(k.tVu>2.5){if(k.prog-k.progVu<3)replacer(k);k.progVu=k.prog;k.tVu=0;}}
     else if(!k.fin&&k.s>4&&dx*p.tx+dz*p.tz<-.5){k.bloc+=dt;if(k.bloc>.8){message("↩ Demi-tour !",700);k.bloc=.3;}}else k.bloc=0;
@@ -1236,7 +1257,6 @@ window.lancerSkate=async function(box){
     // arrivée
     if(!k.fin&&k.prog>=LT*TOURS){k.fin=tJeu;if(k.moi)arrivee();}
   }
-  const RK=.75; // rayon d'un concurrent
   function choc(k,dx,dz){
     const pousse=(nx,nz,d)=>{k.x+=nx*d;k.z+=nz*d;const f=Math.abs(dx*nx+dz*nz);if(k.moi&&k.cogne<=0&&f*Math.abs(k.s)>4){son.choc(f*Math.abs(k.s)/22);k.cogne=.3;}k.s*=1-Math.min(.9,f*(f>.7?.9:.12));};
     for(const b of murs){if(k.y>b.h||k.x<b.x0-RK||k.x>b.x1+RK||k.z<b.z0-RK||k.z>b.z1+RK)continue;
@@ -1348,7 +1368,7 @@ window.lancerSkate=async function(box){
     if(msgT&&now>msgT){$("sk-msg").classList.remove("on");msgT=0;}
     renderer.render(scene,camera);
   }
-  box.__jeu={creerMusique,tirer,framboises,tirs,get net(){return net;},get etat(){return etat;},get karts(){return karts;},get moi(){return moi;},get ratio(){return ratio;},get info(){return renderer.info.render;},vue(){camInit=false;},feu(s){tFeu=s;},fige:false,piste,LT,pas:n=>{while(n-->0){etape();bouteilles.concat(framboises).forEach(b=>{if(!b.visible&&tJeu>b.userData.retour)b.visible=true;});}}};
+  box.__jeu={ronds,murs,large,creerMusique,tirer,framboises,tirs,get net(){return net;},get etat(){return etat;},get karts(){return karts;},get moi(){return moi;},get ratio(){return ratio;},get info(){return renderer.info.render;},vue(){camInit=false;},feu(s){tFeu=s;},fige:false,piste,LT,pas:n=>{while(n-->0){etape();bouteilles.concat(framboises).forEach(b=>{if(!b.visible&&tJeu>b.userData.retour)b.visible=true;});}}};
   ouvrirChai();requestAnimationFrame(boucle);
 };
 })();
